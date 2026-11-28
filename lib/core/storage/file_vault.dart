@@ -29,16 +29,33 @@ class FileVault {
     return digest.toString();
   }
 
-  /// Copies [sourceFile] into the private `books/` directory keyed by [fileHash].
-  /// Returns the destination path; skips copying if the file already exists.
+  /// Copies [sourceFile] into the private `books/` directory keyed by [fileHash]
+  /// via a temporary file to prevent partial reads under concurrent imports.
   Future<String> storePdf({
     required File sourceFile,
     required String fileHash,
   }) async {
     final booksDir = await _ensureSubdir('books');
     final destFile = File(p.join(booksDir.path, '$fileHash.pdf'));
-    if (!await destFile.exists()) {
-      await sourceFile.copy(destFile.path);
+    if (await destFile.exists()) {
+      return destFile.path;
+    }
+
+    final tempFile = File(
+      p.join(booksDir.path, '$fileHash.${DateTime.now().microsecondsSinceEpoch}.tmp'),
+    );
+    try {
+      await sourceFile.copy(tempFile.path);
+      if (await destFile.exists()) {
+        await tempFile.delete();
+      } else {
+        await tempFile.rename(destFile.path);
+      }
+    } catch (_) {
+      if (await tempFile.exists()) {
+        await tempFile.delete();
+      }
+      rethrow;
     }
     return destFile.path;
   }

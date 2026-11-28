@@ -37,6 +37,7 @@ class ImportBookService {
   final FileVault _fileVault;
   final PdfMetadataExtractor _metadataExtractor;
   final Uuid _uuid;
+  final Map<String, Future<ImportBookResult>> _inFlightByHash = {};
 
   Future<ImportBookResult> importLocalPdf(File sourceFile) async {
     if (!await sourceFile.exists()) {
@@ -44,6 +45,30 @@ class ImportBookService {
     }
 
     final fileHash = await _fileVault.computeSha256(sourceFile);
+
+    // Serialize concurrent imports of identical content so only one persists.
+    final inFlight = _inFlightByHash[fileHash];
+    if (inFlight != null) {
+      final firstResult = await inFlight;
+      return ImportBookResult(
+        bookId: firstResult.bookId,
+        wasDuplicate: true,
+      );
+    }
+
+    final future = _importWithHash(sourceFile: sourceFile, fileHash: fileHash);
+    _inFlightByHash[fileHash] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightByHash.remove(fileHash);
+    }
+  }
+
+  Future<ImportBookResult> _importWithHash({
+    required File sourceFile,
+    required String fileHash,
+  }) async {
     final existing = await _booksDao.findActiveByHash(fileHash);
     if (existing != null) {
       return ImportBookResult(bookId: existing.id, wasDuplicate: true);

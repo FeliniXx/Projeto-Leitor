@@ -238,9 +238,9 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
         payload: {
           'id': bookId,
           'title': book.title.value,
-          'author': book.author.value,
+          'author': book.author.present ? book.author.value : null,
           'file_hash': book.fileHash.value,
-          'page_count': book.pageCount.value,
+          'page_count': book.pageCount.present ? book.pageCount.value : 0,
           'spine_color_hex': book.spineColorHex.value,
           'updated_at': book.updatedAt.value,
         },
@@ -272,8 +272,10 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
       final prevFurthest = existingProgress?.furthestPage ?? 1;
       final nextFurthest =
           clampedPage > prevFurthest ? clampedPage : prevFurthest;
+      final safeAdditionalSeconds =
+          additionalSeconds < 0 ? 0 : additionalSeconds;
       final nextSeconds =
-          (existingProgress?.totalReadingSeconds ?? 0) + additionalSeconds;
+          (existingProgress?.totalReadingSeconds ?? 0) + safeAdditionalSeconds;
 
       await into(readingProgresses).insertOnConflictUpdate(
         ReadingProgressesCompanion(

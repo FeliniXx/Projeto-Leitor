@@ -65,4 +65,24 @@ void main() {
     expect(allBooks, hasLength(1));
     expect(allBooks.first.coverImagePath, isNotNull);
   });
+
+  test('serializes concurrent imports of identical file without race failure',
+      () async {
+    final pdf = File('${tempDir.path}/concurrent.pdf');
+    await pdf.writeAsBytes([99, 88, 77, 66]);
+
+    final results = await Future.wait([
+      service.importLocalPdf(pdf),
+      service.importLocalPdf(pdf),
+    ]);
+
+    final nonDuplicates = results.where((r) => !r.wasDuplicate).toList();
+    final duplicates = results.where((r) => r.wasDuplicate).toList();
+    expect(nonDuplicates, hasLength(1));
+    expect(duplicates, hasLength(1));
+    expect(results[0].bookId, equals(results[1].bookId));
+
+    final allBooks = await db.select(db.books).get();
+    expect(allBooks, hasLength(1));
+  });
 }

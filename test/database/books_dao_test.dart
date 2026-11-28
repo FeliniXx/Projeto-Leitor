@@ -101,4 +101,34 @@ void main() {
 
     expect(ftsMatches, hasLength(1));
   });
+
+  test('allows re-importing when previous book with same hash is soft-deleted',
+      () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.booksDao.insertImportedBook(
+      book: BooksCompanion.insert(
+        id: 'book-old',
+        title: 'Versão Antiga',
+        fileHash: 'hash-reimport',
+        spineColorHex: '#7F3F2B',
+        addedAt: now,
+        updatedAt: now,
+        deletedAt: Value(now),
+      ),
+    );
+
+    await db.booksDao.insertImportedBook(
+      book: BooksCompanion.insert(
+        id: 'book-new',
+        title: 'Versão Nova',
+        fileHash: 'hash-reimport',
+        spineColorHex: '#2F5249',
+        addedAt: now + 1,
+        updatedAt: now + 1,
+      ),
+    );
+
+    final active = await db.booksDao.findActiveByHash('hash-reimport');
+    expect(active?.id, equals('book-new'));
+  });
 }

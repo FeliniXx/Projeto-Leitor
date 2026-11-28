@@ -49,7 +49,7 @@ class Books extends Table {
   TextColumn get id => text()();
   TextColumn get title => text()();
   TextColumn get author => text().nullable()();
-  TextColumn get fileHash => text().unique()();
+  TextColumn get fileHash => text()();
   TextColumn get localPdfPath => text().nullable()();
   TextColumn get coverImagePath => text().nullable()();
   TextColumn get spineColorHex => text()();

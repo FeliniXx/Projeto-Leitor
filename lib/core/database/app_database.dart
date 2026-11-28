@@ -43,11 +43,20 @@ class AppDatabase extends _$AppDatabase {
         },
         beforeOpen: (OpeningDetails details) async {
           await customStatement('PRAGMA foreign_keys = ON;');
-          await customStatement('PRAGMA journal_mode = WAL;');
+          await customStatement('PRAGMA busy_timeout = 5000;');
+          if (details.wasCreated) {
+            await customStatement('PRAGMA journal_mode = WAL;');
+          }
         },
       );
 
   Future<void> _createIndexesAndFts() async {
+    await customStatement('''
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_books_active_file_hash
+      ON books(file_hash)
+      WHERE deleted_at IS NULL;
+    ''');
+
     await customStatement('''
       CREATE INDEX IF NOT EXISTS idx_annotations_book_page
       ON annotations(book_id, page_number)
