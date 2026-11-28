@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -61,7 +62,7 @@ class ImportBookService {
     try {
       return await future;
     } finally {
-      _inFlightByHash.remove(fileHash);
+      unawaited(_inFlightByHash.remove(fileHash));
     }
   }
 
