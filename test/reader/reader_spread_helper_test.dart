@@ -46,4 +46,36 @@ void main() {
       expect(ReaderColorFilter.forProfile(profile), isNotNull);
     }
   });
+
+  test('preserves exact page across 550-page single/double orientation switches',
+      () {
+    const totalPages = 550;
+    const currentPage = 275;
+
+    final doubleSpreadIdx = ReaderSpreadHelper.spreadIndexForPage(
+      pageNumber: currentPage,
+      totalPages: totalPages,
+      isDoublePage: true,
+    );
+    final doublePages = ReaderSpreadHelper.pagesForSpread(
+      spreadIndex: doubleSpreadIdx,
+      totalPages: totalPages,
+      isDoublePage: true,
+    );
+    expect(doublePages, equals([275, 276]));
+
+    final singleSpreadIdx = ReaderSpreadHelper.spreadIndexForPage(
+      pageNumber: doublePages.first,
+      totalPages: totalPages,
+      isDoublePage: false,
+    );
+    expect(
+      ReaderSpreadHelper.pagesForSpread(
+        spreadIndex: singleSpreadIdx,
+        totalPages: totalPages,
+        isDoublePage: false,
+      ),
+      equals([275]),
+    );
+  });
 }

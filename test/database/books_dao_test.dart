@@ -131,4 +131,51 @@ void main() {
     final active = await db.booksDao.findActiveByHash('hash-reimport');
     expect(active?.id, equals('book-new'));
   });
+
+  test('combines author, date range, and status filters accurately', () async {
+    final now = DateTime.now();
+    final recentMs = now.subtract(const Duration(days: 2)).millisecondsSinceEpoch;
+    final oldMs = now.subtract(const Duration(days: 45)).millisecondsSinceEpoch;
+
+    await db.booksDao.insertImportedBook(
+      book: BooksCompanion.insert(
+        id: 'b-recent',
+        title: 'Livro Recente',
+        author: const Value('Autor X'),
+        fileHash: 'h-rec',
+        spineColorHex: '#7F3F2B',
+        pageCount: const Value(100),
+        addedAt: recentMs,
+        updatedAt: recentMs,
+      ),
+    );
+    await db.booksDao.updateReadingProgress(bookId: 'b-recent', currentPage: 20);
+
+    await db.booksDao.insertImportedBook(
+      book: BooksCompanion.insert(
+        id: 'b-old',
+        title: 'Livro Antigo',
+        author: const Value('Autor X'),
+        fileHash: 'h-old',
+        spineColorHex: '#2F5249',
+        pageCount: const Value(100),
+        addedAt: oldMs,
+        updatedAt: oldMs,
+      ),
+    );
+    await db.booksDao.updateReadingProgress(bookId: 'b-old', currentPage: 20);
+
+    final recentOnly = await db.booksDao
+        .watchFilteredBooks(
+          BookFilter(
+            author: 'Autor X',
+            status: ReadingStatus.inProgress,
+            addedAfter: now.subtract(const Duration(days: 7)),
+          ),
+        )
+        .first;
+
+    expect(recentOnly, hasLength(1));
+    expect(recentOnly.single.book.id, equals('b-recent'));
+  });
 }

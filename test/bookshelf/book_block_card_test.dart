@@ -82,4 +82,49 @@ void main() {
     await tester.pump();
     expect(tappedBook?.book.id, equals('b-active'));
   });
+
+  testWidgets('precaches valid cover image without crashing on missing path',
+      (tester) async {
+    const book = Book(
+      id: 'b-missing-cover',
+      title: 'Livro Sem Capa em Disco',
+      fileHash: 'hash-missing',
+      coverImagePath: 'C:/nonexistent_path/cover.png',
+      spineColorHex: '#324A6D',
+      pageCount: 120,
+      readingStatus: 'unread',
+      indexingStatus: 'pending',
+      addedAt: 1,
+      updatedAt: 1,
+    );
+
+    const group = BookshelfGroup(
+      shelf: Shelf(
+        id: 's1',
+        name: 'Técnicos',
+        isAiGenerated: false,
+        sortOrder: 0,
+        updatedAt: 1,
+      ),
+      books: [BookWithProgress(book: book, progress: null)],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: BookBlockCard(
+              group: group,
+              initiallyExpanded: true,
+              onBookTap: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Livro Sem Capa em Disco'), findsOneWidget);
+    expect(find.text('Não lido'), findsOneWidget);
+  });
 }

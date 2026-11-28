@@ -28,11 +28,14 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   final TransformationController _zoomController = TransformationController();
   final Stopwatch _sessionStopwatch = Stopwatch();
 
+  late final BooksDao _booksDao;
   PageController? _pageController;
   Timer? _progressDebounce;
   ReadingColorProfile _colorProfile = ReadingColorProfile.naturalPaper;
   bool _showOverlay = true;
+  bool _isZoomed = false;
   bool? _doublePageOverride;
+  bool? _lastIsDoublePage;
   int _currentPage = 1;
   int _totalPages = 1;
   int _reportedSeconds = 0;
@@ -40,8 +43,10 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   @override
   void initState() {
     super.initState();
+    _booksDao = ref.read(booksDaoProvider);
     _currentPage = (widget.item.progress?.currentPage ?? 1).clamp(1, 999999);
     _totalPages = widget.item.book.pageCount > 0 ? widget.item.book.pageCount : 1;
+    _zoomController.addListener(_onZoomChanged);
     _sessionStopwatch.start();
   }
 
@@ -50,9 +55,17 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     _progressDebounce?.cancel();
     _sessionStopwatch.stop();
     unawaited(_flushProgress(forceImmediate: true));
+    _zoomController.removeListener(_onZoomChanged);
     _pageController?.dispose();
     _zoomController.dispose();
     super.dispose();
+  }
+
+  void _onZoomChanged() {
+    final zoomed = _zoomController.value.getMaxScaleOnAxis() > 1.05;
+    if (zoomed != _isZoomed && mounted) {
+      setState(() => _isZoomed = zoomed);
+    }
   }
 
   bool _resolveDoublePage(BoxConstraints constraints) {
@@ -61,7 +74,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
         constraints.maxWidth > constraints.maxHeight;
   }
 
-  void _ensurePageController({
+  void _syncPageController({
     required int totalPages,
     required bool isDoublePage,
   }) {
@@ -70,7 +83,21 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       totalPages: totalPages,
       isDoublePage: isDoublePage,
     );
-    _pageController ??= PageController(initialPage: targetSpread);
+
+    if (_pageController == null) {
+      _pageController = PageController(initialPage: targetSpread);
+      _lastIsDoublePage = isDoublePage;
+      return;
+    }
+
+    // Re-align spread index on tablet rotation or single/double layout toggle.
+    if (_lastIsDoublePage != isDoublePage) {
+      _lastIsDoublePage = isDoublePage;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _pageController?.hasClients != true) return;
+        _pageController!.jumpToPage(targetSpread);
+      });
+    }
   }
 
   void _jumpToPage(int pageNumber, {required bool isDoublePage}) {
@@ -80,13 +107,37 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       totalPages: _totalPages,
       isDoublePage: isDoublePage,
     );
+    _zoomController.value = Matrix4.identity();
     setState(() => _currentPage = clamped);
-    _pageController?.animateToPage(
-      spreadIndex,
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
+    if (_pageController?.hasClients == true) {
+      _pageController!.animateToPage(
+        spreadIndex,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
     _scheduleProgressSave();
+  }
+
+  void _stepSpread(int delta, {required bool isDoublePage}) {
+    final spreadCount = ReaderSpreadHelper.spreadCount(
+      totalPages: _totalPages,
+      isDoublePage: isDoublePage,
+    );
+    final currentSpread = ReaderSpreadHelper.spreadIndexForPage(
+      pageNumber: _currentPage,
+      totalPages: _totalPages,
+      isDoublePage: isDoublePage,
+    );
+    final nextSpread = (currentSpread + delta).clamp(0, spreadCount - 1);
+    final nextPages = ReaderSpreadHelper.pagesForSpread(
+      spreadIndex: nextSpread,
+      totalPages: _totalPages,
+      isDoublePage: isDoublePage,
+    );
+    if (nextPages.isNotEmpty) {
+      _jumpToPage(nextPages.first, isDoublePage: isDoublePage);
+    }
   }
 
   void _scheduleProgressSave() {
@@ -104,11 +155,11 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     }
 
     if (!forceImmediate && !mounted) return;
-    await ref.read(booksDaoProvider).updateReadingProgress(
-          bookId: widget.item.book.id,
-          currentPage: _currentPage,
-          additionalSeconds: deltaSeconds > 0 ? deltaSeconds : 0,
-        );
+    await _booksDao.updateReadingProgress(
+      bookId: widget.item.book.id,
+      currentPage: _currentPage,
+      additionalSeconds: deltaSeconds > 0 ? deltaSeconds : 0,
+    );
   }
 
   void _toggleZoom() {
@@ -170,7 +221,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
               }
 
               _totalPages = document.pages.length;
-              _ensurePageController(
+              _syncPageController(
                 totalPages: _totalPages,
                 isDoublePage: isDoublePage,
               );
@@ -191,7 +242,10 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                       maxScale: 4.0,
                       child: PageView.builder(
                         controller: _pageController,
-                        physics: const BouncingScrollPhysics(),
+                        allowImplicitScrolling: false,
+                        physics: _isZoomed
+                            ? const NeverScrollableScrollPhysics()
+                            : const BouncingScrollPhysics(),
                         itemCount: spreadCount,
                         onPageChanged: (spreadIndex) {
                           final pages = ReaderSpreadHelper.pagesForSpread(
@@ -232,17 +286,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                         setState(() => _colorProfile = profile);
                       },
                       onToggleDoublePage: () {
-                        final next = !isDoublePage;
-                        final nextSpread =
-                            ReaderSpreadHelper.spreadIndexForPage(
-                          pageNumber: _currentPage,
-                          totalPages: _totalPages,
-                          isDoublePage: next,
-                        );
-                        setState(() {
-                          _doublePageOverride = next;
-                          _pageController?.jumpToPage(nextSpread);
-                        });
+                        setState(() => _doublePageOverride = !isDoublePage);
                       },
                       onOpenToc: () => _openToc(document, isDoublePage),
                       onResetZoom: () {
@@ -254,6 +298,10 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                       totalPages: _totalPages,
                       foregroundColor: overlayFg,
                       backgroundColor: bgColor.withValues(alpha: 0.92),
+                      onPreviousSpread: () =>
+                          _stepSpread(-1, isDoublePage: isDoublePage),
+                      onNextSpread: () =>
+                          _stepSpread(1, isDoublePage: isDoublePage),
                       onPageChanged: (page) =>
                           _jumpToPage(page, isDoublePage: isDoublePage),
                     ),
@@ -283,6 +331,8 @@ class _BookSpreadCanvas extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final maximumDpi = isDoublePage ? 240.0 : 300.0;
+
     final content = Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
@@ -294,6 +344,7 @@ class _BookSpreadCanvas extends StatelessWidget {
                       document: document,
                       pageNumber: pageNumbers.first,
                       isLeftPage: true,
+                      maximumDpi: maximumDpi,
                     ),
                   ),
                   // Subtle central book gutter crease shadow.
@@ -315,6 +366,7 @@ class _BookSpreadCanvas extends StatelessWidget {
                             document: document,
                             pageNumber: pageNumbers[1],
                             isLeftPage: false,
+                            maximumDpi: maximumDpi,
                           )
                         : const SizedBox.shrink(),
                   ),
@@ -324,6 +376,7 @@ class _BookSpreadCanvas extends StatelessWidget {
                 document: document,
                 pageNumber: pageNumbers.first,
                 isLeftPage: false,
+                maximumDpi: maximumDpi,
               ),
       ),
     );
@@ -338,11 +391,13 @@ class _PageSheet extends StatelessWidget {
     required this.document,
     required this.pageNumber,
     required this.isLeftPage,
+    required this.maximumDpi,
   });
 
   final PdfDocument document;
   final int pageNumber;
   final bool isLeftPage;
+  final double maximumDpi;
 
   @override
   Widget build(BuildContext context) {
@@ -362,6 +417,8 @@ class _PageSheet extends StatelessWidget {
       child: PdfPageView(
         document: document,
         pageNumber: pageNumber,
+        maximumDpi: maximumDpi,
+        decoration: const BoxDecoration(color: Colors.white),
       ),
     );
   }
@@ -465,6 +522,8 @@ class _BottomReaderBar extends StatelessWidget {
     required this.totalPages,
     required this.foregroundColor,
     required this.backgroundColor,
+    required this.onPreviousSpread,
+    required this.onNextSpread,
     required this.onPageChanged,
   });
 
@@ -472,6 +531,8 @@ class _BottomReaderBar extends StatelessWidget {
   final int totalPages;
   final Color foregroundColor;
   final Color backgroundColor;
+  final VoidCallback onPreviousSpread;
+  final VoidCallback onNextSpread;
   final ValueChanged<int> onPageChanged;
 
   @override
@@ -488,9 +549,14 @@ class _BottomReaderBar extends StatelessWidget {
         child: SafeArea(
           top: false,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             child: Row(
               children: [
+                IconButton(
+                  tooltip: 'Página anterior',
+                  onPressed: safeCurrent > 1 ? onPreviousSpread : null,
+                  icon: Icon(Icons.chevron_left, color: foregroundColor),
+                ),
                 Text(
                   'p. $safeCurrent / $safeTotal',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -507,6 +573,11 @@ class _BottomReaderBar extends StatelessWidget {
                     activeColor: AppPalettes.ribbonRed,
                     onChanged: (value) => onPageChanged(value.round()),
                   ),
+                ),
+                IconButton(
+                  tooltip: 'Próxima página',
+                  onPressed: safeCurrent < safeTotal ? onNextSpread : null,
+                  icon: Icon(Icons.chevron_right, color: foregroundColor),
                 ),
               ],
             ),

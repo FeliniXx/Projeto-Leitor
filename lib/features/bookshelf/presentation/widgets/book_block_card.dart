@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -29,7 +30,52 @@ class BookBlockCard extends StatefulWidget {
 }
 
 class _BookBlockCardState extends State<BookBlockCard> {
+  static const int _maxPrecachedPerBlock = 12;
+  static const int _coverCacheWidthPx = 240;
+
   late bool _isExpanded = widget.initiallyExpanded;
+  final Set<String> _precachedPaths = <String>{};
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _precacheBlockCovers();
+  }
+
+  @override
+  void didUpdateWidget(covariant BookBlockCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.group.books != widget.group.books) {
+      _precacheBlockCovers();
+    }
+  }
+
+  void _precacheBlockCovers() {
+    var count = 0;
+    for (final item in widget.group.books) {
+      if (count >= _maxPrecachedPerBlock) break;
+      final path = item.book.coverImagePath;
+      if (path == null || path.isEmpty || _precachedPaths.contains(path)) {
+        continue;
+      }
+      _precachedPaths.add(path);
+      count++;
+      final provider = ResizeImage.resizeIfNeeded(
+        _coverCacheWidthPx,
+        null,
+        FileImage(File(path)),
+      );
+      unawaited(
+        precacheImage(
+          provider,
+          context,
+          onError: (_, __) {
+            _precachedPaths.remove(path);
+          },
+        ),
+      );
+    }
+  }
 
   void _toggleExpanded() {
     setState(() => _isExpanded = !_isExpanded);
@@ -92,21 +138,36 @@ class _BookBlockCardState extends State<BookBlockCard> {
         AnimatedSize(
           duration: const Duration(milliseconds: 340),
           curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
+          alignment: Alignment.bottomCenter,
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 280),
-            switchInCurve: Curves.easeOut,
-            switchOutCurve: Curves.easeIn,
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) {
+              return FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(
+                  alignment: Alignment.bottomCenter,
+                  scale: Tween<double>(begin: 0.96, end: 1.0).animate(animation),
+                  child: child,
+                ),
+              );
+            },
             child: _isExpanded
-                ? _ExpandedCoverShelf(
+                ? RepaintBoundary(
                     key: const ValueKey('expanded'),
-                    books: books,
-                    onBookTap: widget.onBookTap,
+                    child: _ExpandedCoverShelf(
+                      books: books,
+                      coverCacheWidthPx: _coverCacheWidthPx,
+                      onBookTap: widget.onBookTap,
+                    ),
                   )
-                : _CollapsedSpineStack(
+                : RepaintBoundary(
                     key: const ValueKey('collapsed'),
-                    books: books,
-                    onExpandTap: _toggleExpanded,
+                    child: _CollapsedSpineStack(
+                      books: books,
+                      onExpandTap: _toggleExpanded,
+                    ),
                   ),
           ),
         ),
@@ -118,7 +179,6 @@ class _BookBlockCardState extends State<BookBlockCard> {
 
 class _CollapsedSpineStack extends StatelessWidget {
   const _CollapsedSpineStack({
-    super.key,
     required this.books,
     required this.onExpandTap,
   });
@@ -245,12 +305,13 @@ class _BookSpineItem extends StatelessWidget {
 
 class _ExpandedCoverShelf extends StatelessWidget {
   const _ExpandedCoverShelf({
-    super.key,
     required this.books,
+    required this.coverCacheWidthPx,
     required this.onBookTap,
   });
 
   final List<BookWithProgress> books;
+  final int coverCacheWidthPx;
   final ValueChanged<BookWithProgress> onBookTap;
 
   @override
@@ -264,6 +325,7 @@ class _ExpandedCoverShelf extends StatelessWidget {
           for (final item in books)
             _BookFrontCoverTile(
               item: item,
+              coverCacheWidthPx: coverCacheWidthPx,
               onTap: () => onBookTap(item),
             ),
         ],
@@ -275,10 +337,12 @@ class _ExpandedCoverShelf extends StatelessWidget {
 class _BookFrontCoverTile extends StatelessWidget {
   const _BookFrontCoverTile({
     required this.item,
+    required this.coverCacheWidthPx,
     required this.onTap,
   });
 
   final BookWithProgress item;
+  final int coverCacheWidthPx;
   final VoidCallback onTap;
 
   @override
@@ -316,7 +380,7 @@ class _BookFrontCoverTile extends StatelessWidget {
                     ],
                   ),
                   clipBehavior: Clip.antiAlias,
-                  child: _buildCoverImage(context),
+                  child: _buildCoverImage(),
                 ),
                 if (isActive)
                   const Positioned(
@@ -367,11 +431,15 @@ class _BookFrontCoverTile extends StatelessWidget {
     );
   }
 
-  Widget _buildCoverImage(BuildContext context) {
+  Widget _buildCoverImage() {
     final path = item.book.coverImagePath;
-    if (path != null && File(path).existsSync()) {
-      return Image.file(
-        File(path),
+    if (path != null && path.isNotEmpty) {
+      return Image(
+        image: ResizeImage.resizeIfNeeded(
+          coverCacheWidthPx,
+          null,
+          FileImage(File(path)),
+        ),
         fit: BoxFit.cover,
         errorBuilder: (_, __, ___) => _FallbackBookCover(item: item),
       );
