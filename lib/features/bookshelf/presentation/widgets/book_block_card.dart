@@ -1,0 +1,434 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+
+import '../../../../app/theme/reading_themes.dart';
+import '../../../../core/database/daos/books_dao.dart';
+import '../../../../core/database/tables/tables.dart';
+import '../../domain/bookshelf_metrics.dart';
+import 'red_ribbon_bookmark.dart';
+import 'wood_shelf_surface.dart';
+
+/// Interactive shelf block supporting two physical states:
+/// - Collapsed: books stacked side-by-side showing their spines + subtle bookmark tab.
+/// - Expanded: fluid transition revealing front covers, progress bars, and draped red ribbon.
+class BookBlockCard extends StatefulWidget {
+  const BookBlockCard({
+    super.key,
+    required this.group,
+    required this.onBookTap,
+    this.initiallyExpanded = false,
+  });
+
+  final BookshelfGroup group;
+  final ValueChanged<BookWithProgress> onBookTap;
+  final bool initiallyExpanded;
+
+  @override
+  State<BookBlockCard> createState() => _BookBlockCardState();
+}
+
+class _BookBlockCardState extends State<BookBlockCard> {
+  late bool _isExpanded = widget.initiallyExpanded;
+
+  void _toggleExpanded() {
+    setState(() => _isExpanded = !_isExpanded);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shelf = widget.group.shelf;
+    final books = widget.group.books;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Text(
+                      shelf.name,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppPalettes.inkPrimary,
+                          ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppPalettes.warmWoodSurface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: AppPalettes.shelfLedge.withValues(alpha: 0.6),
+                        ),
+                      ),
+                      child: Text(
+                        '${books.length}',
+                        style: Theme.of(context).textTheme.labelSmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _toggleExpanded,
+                icon: Icon(
+                  _isExpanded ? Icons.unfold_less : Icons.unfold_more,
+                  size: 18,
+                ),
+                label: Text(_isExpanded ? 'Recolher' : 'Expandir'),
+              ),
+            ],
+          ),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 340),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 280),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            child: _isExpanded
+                ? _ExpandedCoverShelf(
+                    key: const ValueKey('expanded'),
+                    books: books,
+                    onBookTap: widget.onBookTap,
+                  )
+                : _CollapsedSpineStack(
+                    key: const ValueKey('collapsed'),
+                    books: books,
+                    onExpandTap: _toggleExpanded,
+                  ),
+          ),
+        ),
+        const ShelfPlank(),
+      ],
+    );
+  }
+}
+
+class _CollapsedSpineStack extends StatelessWidget {
+  const _CollapsedSpineStack({
+    super.key,
+    required this.books,
+    required this.onExpandTap,
+  });
+
+  final List<BookWithProgress> books;
+  final VoidCallback onExpandTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onExpandTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (var i = 0; i < books.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: _BookSpineItem(
+                    item: books[i],
+                    index: i,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BookSpineItem extends StatelessWidget {
+  const _BookSpineItem({
+    required this.item,
+    required this.index,
+  });
+
+  final BookWithProgress item;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final spineColor = BookshelfMetrics.parseHexColor(item.book.spineColorHex);
+    final textColor = BookshelfMetrics.contrastingInkFor(spineColor);
+    final width = BookshelfMetrics.spineThicknessForPages(item.book.pageCount);
+    final height =
+        BookshelfMetrics.spineHeightForBook(index, item.book.pageCount);
+    final isActive = item.status == ReadingStatus.inProgress;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.topCenter,
+      children: [
+        Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [
+                Color.lerp(spineColor, Colors.white, 0.14)!,
+                spineColor,
+                Color.lerp(spineColor, Colors.black, 0.24)!,
+              ],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.18),
+                blurRadius: 4,
+                offset: const Offset(2, 1),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
+          child: Column(
+            children: [
+              Container(
+                height: 1.5,
+                color: textColor.withValues(alpha: 0.35),
+              ),
+              const SizedBox(height: 6),
+              Expanded(
+                child: Center(
+                  child: RotatedBox(
+                    quarterTurns: 3,
+                    child: Text(
+                      item.book.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: textColor,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.2,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                height: 1.5,
+                color: textColor.withValues(alpha: 0.35),
+              ),
+            ],
+          ),
+        ),
+        if (isActive)
+          const Positioned(
+            top: -5,
+            child: RedRibbonBookmark(isSpineView: true),
+          ),
+      ],
+    );
+  }
+}
+
+class _ExpandedCoverShelf extends StatelessWidget {
+  const _ExpandedCoverShelf({
+    super.key,
+    required this.books,
+    required this.onBookTap,
+  });
+
+  final List<BookWithProgress> books;
+  final ValueChanged<BookWithProgress> onBookTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
+      child: Wrap(
+        spacing: 14,
+        runSpacing: 16,
+        children: [
+          for (final item in books)
+            _BookFrontCoverTile(
+              item: item,
+              onTap: () => onBookTap(item),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BookFrontCoverTile extends StatelessWidget {
+  const _BookFrontCoverTile({
+    required this.item,
+    required this.onTap,
+  });
+
+  final BookWithProgress item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isActive = item.status == ReadingStatus.inProgress;
+    final ratio = item.completionRatio;
+    final percentLabel = item.status == ReadingStatus.completed
+        ? 'Concluído'
+        : item.status == ReadingStatus.inProgress
+            ? '${(ratio * 100).round()}% • p.${item.progress?.currentPage ?? 1}'
+            : 'Não lido';
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        width: 118,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 118,
+                  height: 168,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.22),
+                        blurRadius: 8,
+                        offset: const Offset(2, 4),
+                      ),
+                    ],
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: _buildCoverImage(context),
+                ),
+                if (isActive)
+                  const Positioned(
+                    top: -4,
+                    right: 12,
+                    child: RedRibbonBookmark(isSpineView: false),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            // Subtle progress bar under each volume.
+            ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(
+                value: item.status == ReadingStatus.completed ? 1.0 : ratio,
+                minHeight: 4,
+                backgroundColor:
+                    AppPalettes.shelfLedge.withValues(alpha: 0.35),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  item.status == ReadingStatus.completed
+                      ? const Color(0xFF3E6B48)
+                      : AppPalettes.ribbonRed,
+                ),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              item.book.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppPalettes.inkPrimary,
+                  ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              percentLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: AppPalettes.inkPrimary.withValues(alpha: 0.65),
+                  ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCoverImage(BuildContext context) {
+    final path = item.book.coverImagePath;
+    if (path != null && File(path).existsSync()) {
+      return Image.file(
+        File(path),
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _FallbackBookCover(item: item),
+      );
+    }
+    return _FallbackBookCover(item: item);
+  }
+}
+
+class _FallbackBookCover extends StatelessWidget {
+  const _FallbackBookCover({required this.item});
+
+  final BookWithProgress item;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = BookshelfMetrics.parseHexColor(item.book.spineColorHex);
+    final textColor = BookshelfMetrics.contrastingInkFor(color);
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(color, Colors.white, 0.12)!,
+            color,
+            Color.lerp(color, Colors.black, 0.18)!,
+          ],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            item.book.title,
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if (item.book.author != null)
+            Text(
+              item.book.author!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: textColor.withValues(alpha: 0.8),
+                fontSize: 10,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
