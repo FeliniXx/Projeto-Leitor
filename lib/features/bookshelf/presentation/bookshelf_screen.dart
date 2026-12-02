@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/di/providers.dart';
+import '../../curator_search/presentation/curator_customization_screen.dart';
+import '../../curator_search/presentation/curator_search_screen.dart';
 import '../../reader/presentation/book_reader_screen.dart';
 import 'widgets/book_block_card.dart';
 import 'widgets/library_filter_bar.dart';
@@ -62,6 +64,40 @@ class _BookshelfScreenState extends ConsumerState<BookshelfScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Estante Inteligente'),
+        actions: [
+          IconButton(
+            tooltip: 'Busca Semântica & Curador',
+            icon: const Icon(Icons.auto_awesome),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => CuratorSearchScreen(
+                    onOpenBookPage: (item, pageNumber) =>
+                        Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => BookReaderScreen(
+                          item: item,
+                          initialPage: pageNumber,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Personalizar Curador',
+            icon: const Icon(Icons.face_retouching_natural),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const CuratorCustomizationScreen(),
+                ),
+              );
+            },
+          ),
+        ],
       ),
       body: WoodShelfBackground(
         child: Column(

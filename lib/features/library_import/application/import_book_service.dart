@@ -9,6 +9,7 @@ import '../../../core/database/app_database.dart';
 import '../../../core/database/daos/books_dao.dart';
 import '../../../core/database/tables/tables.dart';
 import '../../../core/storage/file_vault.dart';
+import '../../ai_indexing/application/book_indexing_pipeline.dart';
 import '../domain/pdf_metadata_extractor.dart';
 
 /// Outcome of importing a local PDF into the offline library.
@@ -28,15 +29,18 @@ class ImportBookService {
     required BooksDao booksDao,
     required FileVault fileVault,
     required PdfMetadataExtractor metadataExtractor,
+    BookIndexingPipeline? indexingPipeline,
     Uuid? uuid,
   })  : _booksDao = booksDao,
         _fileVault = fileVault,
         _metadataExtractor = metadataExtractor,
+        _indexingPipeline = indexingPipeline,
         _uuid = uuid ?? const Uuid();
 
   final BooksDao _booksDao;
   final FileVault _fileVault;
   final PdfMetadataExtractor _metadataExtractor;
+  final BookIndexingPipeline? _indexingPipeline;
   final Uuid _uuid;
   final Map<String, Future<ImportBookResult>> _inFlightByHash = {};
 
@@ -114,6 +118,17 @@ class ImportBookService {
         updatedAt: now,
       ),
     );
+
+    if (_indexingPipeline != null) {
+      unawaited(
+        _indexingPipeline.indexPdfBook(
+          bookId: bookId,
+          title: metadata.title,
+          author: metadata.author,
+          pdfPath: storedPdfPath,
+        ),
+      );
+    }
 
     return ImportBookResult(bookId: bookId, wasDuplicate: false);
   }

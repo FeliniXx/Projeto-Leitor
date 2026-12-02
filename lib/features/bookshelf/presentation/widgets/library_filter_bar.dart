@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../app/di/providers.dart';
+import '../../../../app/di/core_providers.dart';
 import '../../../../app/theme/reading_themes.dart';
 import '../../../../core/database/daos/books_dao.dart';
 import '../../../../core/database/tables/tables.dart';

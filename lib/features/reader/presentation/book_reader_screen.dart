@@ -27,9 +27,11 @@ class BookReaderScreen extends ConsumerStatefulWidget {
   const BookReaderScreen({
     super.key,
     required this.item,
+    this.initialPage,
   });
 
   final BookWithProgress item;
+  final int? initialPage;
 
   @override
   ConsumerState<BookReaderScreen> createState() => _BookReaderScreenState();
@@ -70,7 +72,8 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     super.initState();
     _booksDao = ref.read(booksDaoProvider);
     _annotationsDao = ref.read(annotationsDaoProvider);
-    _currentPage = (widget.item.progress?.currentPage ?? 1).clamp(1, 999999);
+    _currentPage = (widget.initialPage ?? widget.item.progress?.currentPage ?? 1)
+        .clamp(1, 999999);
     _totalPages = widget.item.book.pageCount > 0 ? widget.item.book.pageCount : 1;
     _zoomController.addListener(_onZoomChanged);
     _sessionStopwatch.start();
