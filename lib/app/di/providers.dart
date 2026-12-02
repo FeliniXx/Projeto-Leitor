@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/app_database.dart';
+import '../../core/database/daos/annotations_dao.dart';
 import '../../core/database/daos/books_dao.dart';
 import '../../core/storage/file_vault.dart';
 import '../../features/bookshelf/domain/bookshelf_metrics.dart';
@@ -17,6 +18,10 @@ final appDatabaseProvider = Provider<AppDatabase>((ref) {
 
 final booksDaoProvider = Provider<BooksDao>((ref) {
   return ref.watch(appDatabaseProvider).booksDao;
+});
+
+final annotationsDaoProvider = Provider<AnnotationsDao>((ref) {
+  return ref.watch(appDatabaseProvider).annotationsDao;
 });
 
 final fileVaultProvider = Provider<FileVault>((ref) {

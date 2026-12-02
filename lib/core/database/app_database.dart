@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import 'daos/annotations_dao.dart';
 import 'daos/books_dao.dart';
 import 'tables/tables.dart';
 
@@ -23,6 +24,7 @@ part 'app_database.g.dart';
   ],
   daos: [
     BooksDao,
+    AnnotationsDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
