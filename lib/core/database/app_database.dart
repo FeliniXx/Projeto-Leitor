@@ -4,7 +4,9 @@ import 'package:drift_flutter/drift_flutter.dart';
 import 'daos/annotations_dao.dart';
 import 'daos/books_dao.dart';
 import 'daos/curator_dao.dart';
+import 'daos/focus_dao.dart';
 import 'daos/search_dao.dart';
+import 'daos/tts_cache_dao.dart';
 import 'tables/tables.dart';
 
 part 'app_database.g.dart';
@@ -29,6 +31,8 @@ part 'app_database.g.dart';
     AnnotationsDao,
     SearchDao,
     CuratorDao,
+    TtsCacheDao,
+    FocusDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {

@@ -18,6 +18,10 @@ import '../../annotations/domain/ink_stroke.dart';
 import '../../annotations/domain/text_line_index.dart';
 import '../../annotations/presentation/annotation_canvas_layer.dart';
 import '../../annotations/presentation/sticky_note_overlay.dart';
+import '../../focus_mode/presentation/focus_session_sheet.dart';
+import '../../tts_audio/data/pdfrx_tts_content_loader.dart';
+import '../../tts_audio/presentation/tts_highlight_overlay.dart';
+import '../../tts_audio/presentation/tts_player_panel.dart';
 import '../domain/reader_color_filter.dart';
 import 'widgets/toc_bottom_sheet.dart';
 
@@ -59,6 +63,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   String? _newlyCreatedNoteId;
 
   bool _showOverlay = true;
+  bool _showTtsPanel = false;
   bool _isZoomed = false;
   double _zoomScale = 1.0;
   bool? _doublePageOverride;
@@ -351,6 +356,9 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       );
     }
 
+    final focusState = ref.watch(focusSessionStateProvider).value;
+    final isFocusActive = focusState?.isActive ?? false;
+
     final blockPageSwipe = _isZoomed ||
         _isActivelyDrawing ||
         (_toolMode != AnnotationToolMode.navigate && !_stylusOnlyMode);
@@ -463,12 +471,39 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                       colorProfile: _colorProfile,
                       isDoublePage: isDoublePage,
                       isAnnotating: _toolMode != AnnotationToolMode.navigate,
+                      isTtsOpen: _showTtsPanel,
+                      isFocusActive: isFocusActive,
                       onToggleAnnotationBar: () {
                         setState(() {
-                          _toolMode = _toolMode == AnnotationToolMode.navigate
+                          final next = _toolMode == AnnotationToolMode.navigate
                               ? AnnotationToolMode.hybridPen
                               : AnnotationToolMode.navigate;
+                          _toolMode = next;
+                          if (next != AnnotationToolMode.navigate) {
+                            _showTtsPanel = false;
+                            ref.read(ttsHighlightProvider.notifier).set(null);
+                          }
                         });
+                      },
+                      onToggleTts: () {
+                        setState(() {
+                          _showTtsPanel = !_showTtsPanel;
+                          if (_showTtsPanel) {
+                            _toolMode = AnnotationToolMode.navigate;
+                          } else {
+                            ref.read(ttsHighlightProvider.notifier).set(null);
+                          }
+                        });
+                      },
+                      onOpenFocus: () {
+                        unawaited(
+                          showModalBottomSheet<void>(
+                            context: context,
+                            isScrollControlled: true,
+                            builder: (_) =>
+                                FocusSessionSheet(bookId: widget.item.book.id),
+                          ),
+                        );
                       },
                       onSelectProfile: (profile) {
                         setState(() => _colorProfile = profile);
@@ -517,6 +552,28 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                         });
                       },
                       onUndo: () => unawaited(_undoLastAnnotation()),
+                    ),
+                  if (_showTtsPanel)
+                    Positioned(
+                      left: 16,
+                      right: 16,
+                      bottom: _showOverlay ? 72 : 16,
+                      child: TtsPlayerPanel(
+                        bookId: widget.item.book.id,
+                        bookTitle: widget.item.book.title,
+                        currentPage: _currentPage,
+                        totalPages: _totalPages,
+                        loader: PdfrxTtsContentLoader(document).load,
+                        onPageChanged: (page) {
+                          if (page != _currentPage) {
+                            _jumpToPage(page, isDoublePage: isDoublePage);
+                          }
+                        },
+                        onClose: () {
+                          ref.read(ttsHighlightProvider.notifier).set(null);
+                          setState(() => _showTtsPanel = false);
+                        },
+                      ),
                     ),
                 ],
               );
@@ -712,6 +769,7 @@ class _PageSheet extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   if (pageImage != null) pageImage,
+                  TtsHighlightOverlay(pageNumber: pageNumber),
                   FutureBuilder<TextLineIndex>(
                     future: lineIndexLoader(pageNumber),
                     builder: (context, lineSnap) {
@@ -961,7 +1019,11 @@ class _TopReaderBar extends StatelessWidget {
     required this.colorProfile,
     required this.isDoublePage,
     required this.isAnnotating,
+    required this.isTtsOpen,
+    required this.isFocusActive,
     required this.onToggleAnnotationBar,
+    required this.onToggleTts,
+    required this.onOpenFocus,
     required this.onSelectProfile,
     required this.onToggleDoublePage,
     required this.onOpenToc,
@@ -974,7 +1036,11 @@ class _TopReaderBar extends StatelessWidget {
   final ReadingColorProfile colorProfile;
   final bool isDoublePage;
   final bool isAnnotating;
+  final bool isTtsOpen;
+  final bool isFocusActive;
   final VoidCallback onToggleAnnotationBar;
+  final VoidCallback onToggleTts;
+  final VoidCallback onOpenFocus;
   final ValueChanged<ReadingColorProfile> onSelectProfile;
   final VoidCallback onToggleDoublePage;
   final VoidCallback onOpenToc;
@@ -1007,6 +1073,27 @@ class _TopReaderBar extends StatelessWidget {
                           color: foregroundColor,
                           fontWeight: FontWeight.w600,
                         ),
+                  ),
+                ),
+                IconButton(
+                  tooltip:
+                      isTtsOpen ? 'Fechar narração' : 'Ouvir em voz alta (TTS)',
+                  onPressed: onToggleTts,
+                  icon: Icon(
+                    isTtsOpen ? Icons.headphones : Icons.headphones_outlined,
+                    color:
+                        isTtsOpen ? AppPalettes.ribbonRed : foregroundColor,
+                  ),
+                ),
+                IconButton(
+                  tooltip: isFocusActive
+                      ? 'Modo Foco ativo'
+                      : 'Modo Foco (Pomodoro)',
+                  onPressed: onOpenFocus,
+                  icon: Icon(
+                    isFocusActive ? Icons.timer : Icons.timer_outlined,
+                    color:
+                        isFocusActive ? AppPalettes.ribbonRed : foregroundColor,
                   ),
                 ),
                 IconButton(

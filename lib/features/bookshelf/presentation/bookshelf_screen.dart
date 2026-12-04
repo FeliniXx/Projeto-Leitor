@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/di/providers.dart';
 import '../../curator_search/presentation/curator_customization_screen.dart';
 import '../../curator_search/presentation/curator_search_screen.dart';
+import '../../focus_mode/presentation/focus_session_sheet.dart';
 import '../../reader/presentation/book_reader_screen.dart';
 import 'widgets/book_block_card.dart';
 import 'widgets/library_filter_bar.dart';
@@ -82,6 +84,19 @@ class _BookshelfScreenState extends ConsumerState<BookshelfScreen> {
                       ),
                     ),
                   ),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Modo Foco (Pomodoro)',
+            icon: const Icon(Icons.timer_outlined),
+            onPressed: () {
+              unawaited(
+                showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => const FocusSessionSheet(),
                 ),
               );
             },

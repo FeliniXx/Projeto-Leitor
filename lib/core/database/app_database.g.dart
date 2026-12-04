@@ -5416,6 +5416,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       AnnotationsDao(this as AppDatabase);
   late final SearchDao searchDao = SearchDao(this as AppDatabase);
   late final CuratorDao curatorDao = CuratorDao(this as AppDatabase);
+  late final TtsCacheDao ttsCacheDao = TtsCacheDao(this as AppDatabase);
+  late final FocusDao focusDao = FocusDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
