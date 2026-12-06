@@ -10,6 +10,7 @@ import '../../curator_search/presentation/curator_customization_screen.dart';
 import '../../curator_search/presentation/curator_search_screen.dart';
 import '../../focus_mode/presentation/focus_session_sheet.dart';
 import '../../reader/presentation/book_reader_screen.dart';
+import '../../sync/presentation/cloud_sync_screen.dart';
 import 'widgets/book_block_card.dart';
 import 'widgets/library_filter_bar.dart';
 import 'widgets/wood_shelf_surface.dart';
@@ -97,6 +98,19 @@ class _BookshelfScreenState extends ConsumerState<BookshelfScreen> {
                   context: context,
                   isScrollControlled: true,
                   builder: (_) => const FocusSessionSheet(),
+                ),
+              );
+            },
+          ),
+          IconButton(
+            tooltip: 'Sincronização em Nuvem',
+            icon: const Icon(Icons.cloud_sync_outlined),
+            onPressed: () {
+              unawaited(
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CloudSyncScreen(),
+                  ),
                 ),
               );
             },

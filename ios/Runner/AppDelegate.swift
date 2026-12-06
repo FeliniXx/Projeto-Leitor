@@ -3,11 +3,13 @@ import UIKit
 import AVFoundation
 import MediaPlayer
 import AppIntents
+import Security
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var ttsBridge: TtsPlaybackBridge?
   private var focusBridge: FocusStatusBridge?
+  private var secureTokenBridge: SecureTokenBridge?
 
   override func application(
     _ application: UIApplication,
@@ -23,6 +25,7 @@ import AppIntents
       let messenger = registrar.messenger()
       ttsBridge = TtsPlaybackBridge(messenger: messenger)
       focusBridge = FocusStatusBridge(messenger: messenger)
+      secureTokenBridge = SecureTokenBridge(messenger: messenger)
     }
   }
 }
@@ -232,5 +235,82 @@ struct ReaderFocusFilter: SetFocusFilterIntent {
     UserDefaults.standard.set(true, forKey: FocusStatusBridge.activeKey)
     UserDefaults.standard.set(muteInAppNotifications, forKey: "focus_filter_mute")
     return .result()
+  }
+}
+
+// MARK: - Keychain Secure Token Store (channel `projeto_leitor/secure_storage`)
+
+final class SecureTokenBridge: NSObject {
+  private let channel: FlutterMethodChannel
+  private let service = "com.projetoleitor.oauth"
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "projeto_leitor/secure_storage", binaryMessenger: messenger)
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self else { return }
+      let args = call.arguments as? [String: Any] ?? [:]
+      guard let key = args["key"] as? String, !key.isEmpty else {
+        result(FlutterError(code: "bad_args", message: "Missing key", details: nil))
+        return
+      }
+      switch call.method {
+      case "read":
+        result(self.read(key: key))
+      case "write":
+        let value = args["value"] as? String ?? ""
+        self.write(key: key, value: value)
+        result(nil)
+      case "delete":
+        self.delete(key: key)
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  private func read(key: String) -> String? {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: key,
+      kSecReturnData as String: true,
+      kSecMatchLimit as String: kSecMatchLimitOne,
+    ]
+    var item: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+          let data = item as? Data else {
+      return nil
+    }
+    return String(data: data, encoding: .utf8)
+  }
+
+  private func write(key: String, value: String) {
+    let data = Data(value.utf8)
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: key,
+    ]
+    let attrs: [String: Any] = [
+      kSecValueData as String: data,
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+    ]
+    if SecItemUpdate(query as CFDictionary, attrs as CFDictionary) == errSecItemNotFound {
+      var addQuery = query
+      addQuery[kSecValueData as String] = data
+      addQuery[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+      SecItemAdd(addQuery as CFDictionary, nil)
+    }
+  }
+
+  private func delete(key: String) {
+    let query: [String: Any] = [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: service,
+      kSecAttrAccount as String: key,
+    ]
+    SecItemDelete(query as CFDictionary)
   }
 }

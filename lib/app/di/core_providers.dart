@@ -11,7 +11,10 @@ import '../../core/database/daos/books_dao.dart';
 import '../../core/database/daos/curator_dao.dart';
 import '../../core/database/daos/focus_dao.dart';
 import '../../core/database/daos/search_dao.dart';
+import '../../core/database/daos/sync_dao.dart';
 import '../../core/database/daos/tts_cache_dao.dart';
+import '../../core/network/oauth2_pkce_client.dart';
+import '../../core/network/secure_token_store.dart';
 import '../../core/storage/file_vault.dart';
 import '../../features/ai_indexing/application/auto_shelf_service.dart';
 import '../../features/ai_indexing/domain/embedding_provider.dart';
@@ -21,6 +24,8 @@ import '../../features/bookshelf/presentation/widgets/library_filter_bar.dart';
 import '../../features/curator_search/domain/hybrid_search_engine.dart';
 import '../../features/focus_mode/domain/focus_mode_bridge.dart';
 import '../../features/focus_mode/domain/focus_session_controller.dart';
+import '../../features/sync/application/sync_engine.dart';
+import '../../features/sync/domain/cloud_storage_provider.dart';
 import '../../features/tts_audio/domain/tts_orchestrator.dart';
 import '../../features/tts_audio/domain/tts_page_content.dart';
 import '../../features/tts_audio/domain/tts_ports.dart';
@@ -280,4 +285,51 @@ final focusSessionControllerProvider = Provider<FocusSessionController>((ref) {
 
 final focusSessionStateProvider = StreamProvider<FocusSessionState>((ref) {
   return ref.watch(focusSessionControllerProvider).states;
+});
+
+// ── Milestone 5: Cloud Sync (Drive, OneDrive, Dropbox) & OAuth2 PKCE ───────
+
+final syncDaoProvider = Provider<SyncDao>((ref) {
+  return ref.watch(appDatabaseProvider).syncDao;
+});
+
+final secureTokenStoreProvider = Provider<SecureTokenStore>((ref) {
+  return MethodChannelSecureTokenStore();
+});
+
+final oauth2PkceClientProvider = Provider<OAuth2PkceClient>((ref) {
+  return OAuth2PkceClient(tokenStore: ref.watch(secureTokenStoreProvider));
+});
+
+class ActiveCloudProviderNotifier extends Notifier<CloudProviderType?> {
+  @override
+  CloudProviderType? build() => null;
+
+  void select(CloudProviderType? type) => state = type;
+}
+
+final activeCloudProviderTypeProvider =
+    NotifierProvider<ActiveCloudProviderNotifier, CloudProviderType?>(
+  ActiveCloudProviderNotifier.new,
+);
+
+final cloudStorageProvider = Provider<CloudStorageProvider?>((ref) => null);
+
+final pendingCloudSyncCountProvider = StreamProvider<int>((ref) {
+  return ref.watch(syncDaoProvider).watchPendingCloudCount();
+});
+
+final syncEngineProvider = Provider<SyncEngine>((ref) {
+  final engine = SyncEngine(
+    syncDao: ref.watch(syncDaoProvider),
+    deviceId: 'local-device',
+    providerResolver: () => ref.read(cloudStorageProvider),
+    isOnline: ref.watch(networkProbeProvider),
+  );
+  ref.onDispose(() => unawaited(engine.dispose()));
+  return engine;
+});
+
+final syncStateProvider = StreamProvider<SyncState>((ref) {
+  return ref.watch(syncEngineProvider).states;
 });

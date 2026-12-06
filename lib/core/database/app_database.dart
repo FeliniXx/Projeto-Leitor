@@ -6,6 +6,7 @@ import 'daos/books_dao.dart';
 import 'daos/curator_dao.dart';
 import 'daos/focus_dao.dart';
 import 'daos/search_dao.dart';
+import 'daos/sync_dao.dart';
 import 'daos/tts_cache_dao.dart';
 import 'tables/tables.dart';
 
@@ -33,6 +34,7 @@ part 'app_database.g.dart';
     CuratorDao,
     TtsCacheDao,
     FocusDao,
+    SyncDao,
   ],
 )
 class AppDatabase extends _$AppDatabase {
