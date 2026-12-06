@@ -5,29 +5,9 @@ import '../../../../app/di/core_providers.dart';
 import '../../../../app/theme/reading_themes.dart';
 import '../../../../core/database/daos/books_dao.dart';
 import '../../../../core/database/tables/tables.dart';
+import '../../domain/library_filter_state.dart';
 
-enum DateFilterPreset {
-  all('Qualquer data'),
-  last7Days('Últimos 7 dias'),
-  last30Days('Últimos 30 dias'),
-  olderThan30Days('Mais de 30 dias');
-
-  const DateFilterPreset(this.label);
-  final String label;
-
-  ({DateTime? after, DateTime? before}) toDateRange(DateTime now) {
-    switch (this) {
-      case DateFilterPreset.all:
-        return (after: null, before: null);
-      case DateFilterPreset.last7Days:
-        return (after: now.subtract(const Duration(days: 7)), before: null);
-      case DateFilterPreset.last30Days:
-        return (after: now.subtract(const Duration(days: 30)), before: null);
-      case DateFilterPreset.olderThan30Days:
-        return (after: null, before: now.subtract(const Duration(days: 30)));
-    }
-  }
-}
+export '../../domain/library_filter_state.dart' show DateFilterPreset;
 
 /// Combined dropdown bar filtering by Author, Import Date, Reading Status, and Sort Order.
 class LibraryFilterBar extends ConsumerWidget {

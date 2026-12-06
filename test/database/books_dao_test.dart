@@ -67,7 +67,42 @@ void main() {
     expect(completed, hasLength(1));
 
     final queueRows = await db.select(db.syncQueueEntries).get();
-    expect(queueRows.length, equals(3));
+    // Repeated progress updates compact to 1 ('progress', bookId) row + 1 ('book', bookId) row.
+    expect(queueRows.length, equals(2));
+    final progressRow =
+        queueRows.singleWhere((row) => row.entityType == 'progress');
+    expect(progressRow.payloadJson, contains('"current_page":100'));
+  });
+
+  test('compacts repeated reading progress updates into a single sync_queue row',
+      () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.booksDao.insertImportedBook(
+      book: BooksCompanion.insert(
+        id: 'book-compact',
+        title: 'Compactação Offline',
+        fileHash: 'hash-compact',
+        spineColorHex: '#324A6D',
+        pageCount: const Value(200),
+        addedAt: now,
+        updatedAt: now,
+      ),
+    );
+
+    for (var page = 10; page <= 100; page += 10) {
+      await db.booksDao.updateReadingProgress(
+        bookId: 'book-compact',
+        currentPage: page,
+        additionalSeconds: 5,
+      );
+    }
+
+    final progressEntries = await (db.select(db.syncQueueEntries)
+          ..where((t) => t.entityType.equals('progress')))
+        .get();
+    expect(progressEntries, hasLength(1));
+    expect(progressEntries.single.entityId, equals('book-compact'));
+    expect(progressEntries.single.payloadJson, contains('"current_page":100'));
   });
 
   test('FTS5 virtual table stays synchronized via triggers', () async {

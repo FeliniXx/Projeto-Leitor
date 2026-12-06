@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 
+import 'platform_channels.dart';
+
 /// Capability / permission snapshot of the OS "Do Not Disturb" integration.
 class FocusStatus {
   const FocusStatus({
@@ -75,11 +77,11 @@ abstract class FocusModeBridge {
   Future<FocusRestoreResult> restore();
 }
 
-/// `projeto_leitor/focus` MethodChannel implementation. Never throws: platform
-/// errors are mapped to results so the Pomodoro timer keeps running regardless.
+/// [PlatformChannels.focus] MethodChannel implementation. Never throws:
+/// platform errors are mapped to results so the Pomodoro timer keeps running.
 class MethodChannelFocusBridge implements FocusModeBridge {
   MethodChannelFocusBridge({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel('projeto_leitor/focus');
+      : _channel = channel ?? const MethodChannel(PlatformChannels.focus);
 
   final MethodChannel _channel;
 

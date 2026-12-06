@@ -1,0 +1,11 @@
+/// Shared platform MethodChannel identifiers across Android and iOS bridges.
+abstract final class PlatformChannels {
+  /// NotificationManager DND (Android) and Focus Filter / status (iOS).
+  static const String focus = 'projeto_leitor/focus';
+
+  /// OS TTS engine, cached audio player, and MediaSession / NowPlaying controls.
+  static const String tts = 'projeto_leitor/tts';
+
+  /// Encrypted key-value storage (Android Keystore AES-GCM / iOS Keychain).
+  static const String secureStorage = 'projeto_leitor/secure_storage';
+}

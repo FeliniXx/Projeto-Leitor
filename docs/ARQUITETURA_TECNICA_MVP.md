@@ -20,30 +20,42 @@ Este documento detalha a arquitetura técnica recomendada para o **Leitor de Liv
 ### 1.2 Estrutura Modular (Feature-First + Clean Architecture)
 ```text
 lib/
-├── app/                        # Roteamento, tema, DI global e bootstrap
+├── app/
+│   ├── di/                     # Barrel core_providers.dart (sem UI/pdfrx) + providers.dart (PDFium)
+│   │   ├── database_providers.dart
+│   │   ├── bookshelf_providers.dart
+│   │   ├── ai_curator_providers.dart
+│   │   ├── sync_providers.dart
+│   │   └── tts_focus_providers.dart
+│   └── theme/                  # Perfis visuais (Papel Natural, Sépia, Noturno, Alto Contraste)
 ├── core/
-│   ├── database/               # Drift tables, DAOs, migrations, FTS5 e índice vetorial
-│   ├── storage/                # Gerenciador de arquivos locais, cache de PDFs e áudios TTS
-│   ├── network/                # Cliente HTTP, refresh OAuth2, detecção de conectividade
-│   └── platform/               # MethodChannels (DND Android, Focus Filters iOS, Stylus extras)
+│   ├── database/               # Drift tables, triggers FTS5, DAOs e sync_queue_compactor.dart
+│   ├── storage/                # FileVault (SHA-256 + assertSafeFileKey anti-traversal)
+│   ├── network/                # OAuth2 PKCE, SecureTokenStore, NetworkReachabilityProbe
+│   └── platform/               # PlatformChannels e FocusModeBridge (DND Android / Focus Filter iOS)
 └── features/
-    ├── bookshelf/              # Estante virtual, blocos recolhidos/expandidos, filtros e marca-páginas
-    ├── library_import/         # Seletor local + conectores Drive / OneDrive / Dropbox
-    ├── sync/                   # Fila offline (sync_queue), resolução de conflitos e workers
-    ├── reader/                 # Visualizador PDF estilo livro, perfis de cor, zoom e paginação
-    ├── annotations/            # Motor híbrido S Pen (marca-texto magnético, escrita livre, post-its)
-    ├── ai_indexing/            # Pipeline em Isolate (extração, chunking, embeddings, tags temáticas)
-    ├── curator_search/         # Busca híbrida + assistente animado (Rive) + personalização de persona
-    ├── tts_audio/              # Leitura em voz alta, clonagem de voz, cache e sincronização de texto
-    └── focus_mode/             # Temporizador Pomodoro + integração com Não Perturbe / Foco
+    ├── bookshelf/              # domain/ (BookshelfMetrics, LibraryFilterState) + Estante + filtros
+    ├── library_import/         # Seletor local, ImportBookService, PdfiumMetadataExtractor, SpineColorExtractor
+    ├── sync/                   # CloudStorageProvider (Drive/OneDrive/Dropbox), SyncEngine, CloudPathSanitizer
+    ├── reader/                 # ReaderController, PdfViewportLayer, ReaderOverlaysStack (RepaintBoundary), ReaderChrome
+    ├── annotations/            # TextLineIndex, StrokeModeClassifier (S Pen magnético vs escrita livre), StickyNoteOverlay
+    ├── ai_indexing/            # BookIndexingPipeline (Isolate), TextChunker, EmbeddingProvider, LlmClient, AutoShelfService
+    ├── curator_search/         # HybridSearchEngine (BM25 + Cosseno via RRF), Curador animado e customização
+    ├── tts_audio/              # TtsOrchestrator, HttpVoiceCloneClient, cache por SHA-256, TtsHighlightOverlay, TtsPlayerPanel
+    └── focus_mode/             # FocusSessionController (Pomodoro) + FocusSessionSheet
 ```
+
+### 1.3 Não-Objetivos (Guardrails Permanentes)
+- **Sem loja, catálogo fechado ou assinatura de acervo:** aplicativo estritamente pessoal para a biblioteca do próprio usuário.
+- **Sem explosão de formatos antigos:** NÃO suportar DJVU, CHM, FB2, ODT, MOBI, DOC ou DOCX. Foco absoluto em **PDF + S Pen** com alta performance (EPUB adiado para fase pós-núcleo).
+- **Offline-First estrito:** abertura do app, leitura, anotações, busca local e acionamento do Curador nunca travam por ausência de conexão.
 
 ---
 
 ## 2. Arquitetura Offline-First e Sincronização em Nuvem
 
 ### 2.1 Princípio Fundamental
-O aplicativo **nunca bloqueia leitura, busca ou anotações por falta de internet**. Toda operação de escrita (progresso de página, criação de marca-texto, traço de caneta, post-it, alteração de estante) é persistida imediatamente no SQLite local e enfileirada na tabela `sync_queue`.
+O aplicativo **nunca bloqueia leitura, busca ou anotações por falta de internet**. Toda operação de escrita (progresso de página, criação de marca-texto, traço de caneta, post-it, alteração de estante) é persistida imediatamente no SQLite local e enfileirada na tabela `sync_queue_entries` com **compactação por `(entity_type, entity_id)`** (`sync_queue_compactor.dart`) e suporte a saneamento manual via `SyncDao.compactQueue()`, evitando crescimento silencioso em sessões offline longas.
 
 ### 2.2 Modelo de Dados Local (SQLite / Drift)
 Principais entidades do esquema relacional:
@@ -192,33 +204,30 @@ Este é um dos diferenciais centrais do app e deve ser tratado com precisão geo
 
 ---
 
-## 7. Roadmap de Implementação Sugerido
+## 7. Roadmap de Implementação
 
-### Fase 1 — MVP Core (Leitura, Estante e Anotação S Pen)
-- [ ] Setup do projeto Flutter, Drift (SQLite) e arquitetura modular.
-- [ ] Importação local de PDFs com extração de capa, cor da lombada, sumário e texto por página.
-- [ ] Estante virtual com estado recolhido (lombadas), transição fluida para estado expandido (capas + barras) e **marca-páginas vermelho contínuo**.
-- [ ] Filtros combinados (Autor, Data, Status).
-- [ ] Leitor PDF com paginação estilo livro, zoom e perfis de cor (incluindo noturno).
-- [ ] Motor híbrido de S Pen: **marca-texto magnético** sobre texto + transição automática para **escrita livre** fora do texto + post-its.
+### Níveis 0A a 6 (Concluídos)
+- [x] **Nível 0A & 0B:** Setup Flutter (Android/iOS), Drift + FTS5 + `sync_queue_entries`, `FileVault` (SHA-256 + validação anti-traversal) e `ImportBookService`.
+- [x] **Nível 1 (MVP):** Estante virtual física (lombadas recolhidas ↔ capas expandidas, marca-páginas vermelho contínuo), filtros combinados e Leitor PDF estilo livro.
+- [x] **Nível 2:** Motor híbrido S Pen (`TextLineIndex`, `StrokeModeClassifier`, `RepaintBoundary`, pressão, botão lateral, rejeição de palma) e post-its normalizados.
+- [x] **Nível 3:** Pipeline em `Isolate` (chunking + FTS5 + embeddings locais 384d), busca híbrida RRF, auto-prateleiras com fila offline e Curador personalizável.
+- [x] **Nível 4:** Orquestrador TTS híbrido (nativo offline + clonagem com cache SHA-256), destaque sincronizado e Modo Foco com bridge nativa Android DND / iOS Focus Filter.
+- [x] **Nível 5:** Conectores Drive (`AppData`), OneDrive (`Approot`) e Dropbox (`App Folder`) com OAuth2 PKCE (Keystore/Keychain), `SyncEngine` LWW + tombstones, testes de conflito/queda de rede e CI no GitHub Actions.
+- [x] **Nível 6:** Saneamento de repositório/`.gitignore`/`pubspec.yaml`, desacoplamento completo de DI (`lib/app/di/` sem UI), consolidação de `core/platform` e `core/network`, compactação de `sync_queue_entries` nos DAOs e refatoração modular do `BookReaderScreen`.
 
-### Fase 2 — Inteligência Semântica, Curador e Modo Foco
-- [ ] Pipeline em `Isolate` para chunking + FTS5 + geração de embeddings (busca híbrida offline).
-- [ ] Categorização automática em prateleiras temáticas via LLM em nuvem (com fila para itens importados offline).
-- [ ] Assistente Curador animado em Rive na tela de busca, com customização visual e de tom de voz.
-- [ ] Temporizador Modo Foco + integração DND no Android (e Focus Filter / silenciamento interno no iOS).
-
-### Fase 3 — Nuvem e Áudio Avançado
-- [ ] Conectores OAuth2 + APIs para Google Drive, OneDrive e Dropbox.
-- [ ] Motor de sincronização bidirecional (`sync_queue` + merge de anotações).
-- [ ] Narração TTS integrada com suporte a **clonagem de voz**, prefetch e cache offline de áudio.
+### Expansão Pós-Nível 6 (Planejado)
+- [ ] **Nível 7:** Migração Drift Schema v2 (`bookmarks`, séries, Favoritos, Para Ler, idioma TTS, sincronia leitura↔áudio), offload de PDF local com reconexão via `file_hash`, política LRU de cache e multi-documento / tela dividida (`UIApplicationSupportsMultipleScenes`).
+- [ ] **Nível 8:** Conforto avançado em PDF (corte automático de margens, divisão de páginas duplas escaneadas, histórico de saltos, páginas restantes no capítulo, gesto lateral de brilho), Dicionário ao toque + "Perguntar ao Curador" e melhorias de continuidade/anotação rápida no TTS.
+- [ ] **Nível 9:** Abertura leve das portas da biblioteca histórica (<1,5s com skip ao toque), Mesa de Leitura (`in_progress`) + prateleiras filtráveis ao fundo (botão e voz), `WakeWordEngine` offline (`"Hey, Curador!"` → `"Olá, como posso ajudar?"`) e Menu de Configurações completo.
 
 ---
 
-## 8. Pré-requisitos de Ambiente para Iniciar o Código
+## 8. Pré-requisitos e Validação Local
 
-Como as ferramentas de desenvolvimento não estão instaladas/configuradas no `PATH` deste ambiente no momento, os próximos passos para iniciar o repositório executável são:
-
-1. Instalar **Git** e **Flutter SDK** (canal `stable`).
-2. Instalar **Android Studio** (Android SDK + emulador/dispositivo com suporte a stylus, ex.: Galaxy Tab para testes reais da S Pen) e, para builds iOS, **Xcode** em macOS.
-3. Inicializar o projeto na raiz com `flutter create --org com.projetoleitor --platforms=android,ios .` (preservando `README.md` e `docs/`).
+```powershell
+flutter clean
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs
+flutter analyze --no-fatal-infos
+flutter test -j 4
+```

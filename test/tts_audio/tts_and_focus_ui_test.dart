@@ -8,7 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:projeto_leitor/app/di/core_providers.dart';
 import 'package:projeto_leitor/core/database/app_database.dart';
-import 'package:projeto_leitor/features/focus_mode/domain/focus_mode_bridge.dart';
+import 'package:projeto_leitor/core/platform/focus_mode_bridge.dart';
 import 'package:projeto_leitor/features/focus_mode/presentation/focus_session_sheet.dart';
 import 'package:projeto_leitor/features/tts_audio/domain/tts_orchestrator.dart';
 import 'package:projeto_leitor/features/tts_audio/domain/tts_page_content.dart';

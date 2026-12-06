@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/database/daos/focus_dao.dart';
-import 'focus_mode_bridge.dart';
+import '../../../core/platform/focus_mode_bridge.dart';
 
 enum FocusPhase { idle, running, paused, completed, cancelled }
 

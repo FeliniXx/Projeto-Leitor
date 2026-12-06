@@ -1,8 +1,8 @@
-import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../app_database.dart';
 import '../tables/tables.dart';
+import 'sync_queue_compactor.dart';
 
 part 'annotations_dao.g.dart';
 
@@ -209,17 +209,15 @@ class AnnotationsDao extends DatabaseAccessor<AppDatabase>
     required String entityType,
     required String entityId,
     required String operation,
-    required Map<String, dynamic> payload,
-  }) async {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    await into(syncQueueEntries).insert(
-      SyncQueueEntriesCompanion.insert(
-        entityType: entityType,
-        entityId: entityId,
-        operation: operation,
-        payloadJson: jsonEncode(payload),
-        createdAt: now,
-      ),
+    required Map<String, Object?> payload,
+  }) {
+    return enqueueCompactedSyncEntry(
+      db: attachedDatabase,
+      entityType: entityType,
+      entityId: entityId,
+      operation: operation,
+      payload: payload,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
     );
   }
 }

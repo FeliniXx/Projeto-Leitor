@@ -1,9 +1,8 @@
-import 'dart:convert';
-
 import 'package:drift/drift.dart';
 
 import '../app_database.dart';
 import '../tables/tables.dart';
+import 'sync_queue_compactor.dart';
 
 part 'books_dao.g.dart';
 
@@ -334,15 +333,14 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     required String operation,
     required Map<String, Object?> payload,
     required int nowMs,
-  }) async {
-    await into(syncQueueEntries).insert(
-      SyncQueueEntriesCompanion.insert(
-        entityType: entityType,
-        entityId: entityId,
-        operation: operation,
-        payloadJson: jsonEncode(payload),
-        createdAt: nowMs,
-      ),
+  }) {
+    return enqueueCompactedSyncEntry(
+      db: attachedDatabase,
+      entityType: entityType,
+      entityId: entityId,
+      operation: operation,
+      payload: payload,
+      nowMs: nowMs,
     );
   }
 }

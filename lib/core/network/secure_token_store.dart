@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import '../platform/platform_channels.dart';
+
 /// Persisted OAuth 2.0 token bundle for a connected cloud provider.
 class OAuthTokenSet {
   const OAuthTokenSet({
@@ -66,7 +68,8 @@ abstract class SecureTokenStore {
 /// running without native plugins (e.g. desktop / tests).
 class MethodChannelSecureTokenStore implements SecureTokenStore {
   MethodChannelSecureTokenStore({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel('projeto_leitor/secure_storage');
+      : _channel =
+            channel ?? const MethodChannel(PlatformChannels.secureStorage);
 
   final MethodChannel _channel;
   final Map<String, OAuthTokenSet> _fallback = {};

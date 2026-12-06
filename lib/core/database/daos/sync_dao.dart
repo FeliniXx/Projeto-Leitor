@@ -40,6 +40,20 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
     await (delete(syncQueueEntries)..where((t) => t.id.isIn(ids))).go();
   }
 
+  /// Deduplicates pre-existing redundant rows in `sync_queue_entries`, keeping
+  /// only the newest entry (`MAX(id)`) per `(entity_type, entity_id)` pair.
+  /// Returns the number of pruned duplicate rows.
+  Future<int> compactQueue() {
+    return customUpdate(
+      'DELETE FROM sync_queue_entries '
+      'WHERE id NOT IN ('
+      '  SELECT MAX(id) FROM sync_queue_entries GROUP BY entity_type, entity_id'
+      ')',
+      updates: {syncQueueEntries},
+      updateKind: UpdateKind.delete,
+    );
+  }
+
   Future<void> recordQueueFailure(List<int> ids, String error) async {
     if (ids.isEmpty) return;
     await transaction(() async {

@@ -5,6 +5,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 
+import '../../../core/platform/platform_channels.dart';
+
 /// Speaks text with the OS TTS engine (offline, free). Completes when the
 /// utterance finishes **or** is stopped via [stop].
 abstract class NativeSpeechEngine {
@@ -113,7 +115,7 @@ class HttpVoiceCloneClient implements VoiceCloneClient {
 /// the file-playback side through [asFilePlayer], because both ports define `stop()`.
 class MethodChannelTtsBridge implements NativeSpeechEngine, NowPlayingSink {
   MethodChannelTtsBridge({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel('projeto_leitor/tts') {
+      : _channel = channel ?? const MethodChannel(PlatformChannels.tts) {
     _channel.setMethodCallHandler(_onNativeCall);
   }
 

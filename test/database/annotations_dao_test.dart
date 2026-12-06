@@ -128,4 +128,69 @@ void main() {
     notes = await db.annotationsDao.watchPageStickyNotes('book-ann', 5).first;
     expect(notes, isEmpty);
   });
+
+  test('compacts sticky note mutations and prunes legacy queue duplicates',
+      () async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    await db.annotationsDao.insertStickyNote(
+      StickyNotesCompanion.insert(
+        id: 'note-compact',
+        bookId: 'book-ann',
+        pageNumber: 2,
+        relX: 0.2,
+        relY: 0.2,
+        colorHex: '#FFF3A8',
+        content: 'Inicial',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await db.annotationsDao.updateStickyNoteContent('note-compact', 'Editado');
+    await db.annotationsDao.updateStickyNotePosition('note-compact', 0.6, 0.7);
+    await db.annotationsDao.softDeleteStickyNote('note-compact');
+
+    final compacted = await (db.select(db.syncQueueEntries)
+          ..where(
+            (t) =>
+                t.entityType.equals('sticky_note') &
+                t.entityId.equals('note-compact'),
+          ))
+        .get();
+    expect(compacted, hasLength(1));
+    expect(compacted.single.operation, equals('delete'));
+
+    // Simulate legacy pre-compaction duplicates and run SyncDao.compactQueue().
+    await db.into(db.syncQueueEntries).insert(
+          SyncQueueEntriesCompanion.insert(
+            entityType: 'annotation',
+            entityId: 'ann-dup',
+            operation: 'create',
+            payloadJson: '{"id":"ann-dup"}',
+            createdAt: now,
+          ),
+        );
+    await db.into(db.syncQueueEntries).insert(
+          SyncQueueEntriesCompanion.insert(
+            entityType: 'annotation',
+            entityId: 'ann-dup',
+            operation: 'delete',
+            payloadJson: '{"id":"ann-dup","deleted_at":$now}',
+            createdAt: now + 1,
+          ),
+        );
+
+    final pruned = await db.syncDao.compactQueue();
+    expect(pruned, equals(1));
+
+    final remainingDup = await (db.select(db.syncQueueEntries)
+          ..where(
+            (t) =>
+                t.entityType.equals('annotation') &
+                t.entityId.equals('ann-dup'),
+          ))
+        .get();
+    expect(remainingDup, hasLength(1));
+    expect(remainingDup.single.operation, equals('delete'));
+  });
 }

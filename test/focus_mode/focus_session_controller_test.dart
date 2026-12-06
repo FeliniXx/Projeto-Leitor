@@ -5,7 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:projeto_leitor/core/database/app_database.dart';
-import 'package:projeto_leitor/features/focus_mode/domain/focus_mode_bridge.dart';
+import 'package:projeto_leitor/core/platform/focus_mode_bridge.dart';
 import 'package:projeto_leitor/features/focus_mode/domain/focus_session_controller.dart';
 import 'package:projeto_leitor/features/tts_audio/domain/tts_ports.dart';
 
