@@ -15,7 +15,7 @@ class OneDriveProvider implements CloudStorageProvider {
   CloudProviderType get type => CloudProviderType.oneDrive;
 
   String _encodeRelativePath(String remoteName) =>
-      remoteName.replaceFirst(RegExp(r'^/+'), '');
+      CloudPathSanitizer.sanitizeRelativePath(remoteName);
 
   @override
   Future<List<CloudFileMetadata>> listAppFiles({String? prefix}) async {

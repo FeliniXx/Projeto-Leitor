@@ -29,20 +29,37 @@ class FileVault {
     return digest.toString();
   }
 
+  static final RegExp _safeKeyPattern = RegExp(r'^[a-zA-Z0-9_-]{4,128}$');
+
+  /// Validates that [fileKey] contains no path traversal (`..`, `/`, `\`) or
+  /// control characters before joining it into on-device vault paths.
+  static String assertSafeFileKey(String fileKey) {
+    final trimmed = fileKey.trim();
+    if (!_safeKeyPattern.hasMatch(trimmed)) {
+      throw ArgumentError.value(
+        fileKey,
+        'fileKey',
+        'Chave de arquivo inválida ou insegura.',
+      );
+    }
+    return trimmed;
+  }
+
   /// Copies [sourceFile] into the private `books/` directory keyed by [fileHash]
   /// via a temporary file to prevent partial reads under concurrent imports.
   Future<String> storePdf({
     required File sourceFile,
     required String fileHash,
   }) async {
+    final safeHash = assertSafeFileKey(fileHash);
     final booksDir = await _ensureSubdir('books');
-    final destFile = File(p.join(booksDir.path, '$fileHash.pdf'));
+    final destFile = File(p.join(booksDir.path, '$safeHash.pdf'));
     if (await destFile.exists()) {
       return destFile.path;
     }
 
     final tempFile = File(
-      p.join(booksDir.path, '$fileHash.${DateTime.now().microsecondsSinceEpoch}.tmp'),
+      p.join(booksDir.path, '$safeHash.${DateTime.now().microsecondsSinceEpoch}.tmp'),
     );
     try {
       await sourceFile.copy(tempFile.path);
@@ -65,8 +82,9 @@ class FileVault {
     required String fileHash,
     required Uint8List pngBytes,
   }) async {
+    final safeHash = assertSafeFileKey(fileHash);
     final coversDir = await _ensureSubdir('covers');
-    final destFile = File(p.join(coversDir.path, '$fileHash.png'));
+    final destFile = File(p.join(coversDir.path, '$safeHash.png'));
     await destFile.writeAsBytes(pngBytes, flush: true);
     return destFile.path;
   }

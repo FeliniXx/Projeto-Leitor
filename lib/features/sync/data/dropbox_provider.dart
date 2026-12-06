@@ -15,8 +15,8 @@ class DropboxProvider implements CloudStorageProvider {
   CloudProviderType get type => CloudProviderType.dropbox;
 
   String _dropboxPath(String remoteName) {
-    final clean = remoteName.replaceFirst(RegExp(r'^/+'), '');
-    return clean.isEmpty ? '' : '/$clean';
+    final clean = CloudPathSanitizer.sanitizeRelativePath(remoteName);
+    return '/$clean';
   }
 
   @override

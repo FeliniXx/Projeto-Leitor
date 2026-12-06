@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:projeto_leitor/core/database/app_database.dart';
 import 'package:projeto_leitor/core/database/tables/tables.dart';
+import 'package:projeto_leitor/core/storage/file_vault.dart';
 import 'package:projeto_leitor/features/sync/application/sync_engine.dart';
 import 'package:projeto_leitor/features/sync/domain/cloud_storage_provider.dart';
 
@@ -12,6 +13,7 @@ class _InMemoryCloudStorage implements CloudStorageProvider {
   final Map<String, ({Uint8List bytes, int modifiedAt})> files = {};
   int _clock = 1000;
   bool failWith503 = false;
+  bool dropMidUpload = false;
 
   @override
   CloudProviderType get type => CloudProviderType.googleDrive;
@@ -60,6 +62,18 @@ class _InMemoryCloudStorage implements CloudStorageProvider {
       throw const CloudStorageException(
         'Serviço indisponível',
         statusCode: 503,
+        isRetryable: true,
+      );
+    }
+    if (dropMidUpload) {
+      // Simulate truncated remote write followed by sudden connection drop.
+      _clock += 10;
+      final truncated =
+          bytes.sublist(0, bytes.length > 12 ? 12 : bytes.length);
+      files[remoteName] =
+          (bytes: Uint8List.fromList(truncated), modifiedAt: _clock);
+      throw const CloudStorageException(
+        'Conexão interrompida durante o upload do delta bundle.',
         isRetryable: true,
       );
     }
@@ -323,5 +337,81 @@ void main() {
     expect(ok.status, SyncStatus.synced);
     expect(ok.consecutiveFailures, equals(0));
     expect(await deviceA.syncDao.getPendingCloudEntries(), isEmpty);
+  });
+
+  test('recovers cleanly from mid-upload network drop without losing data or poisoning peer device',
+      () async {
+    await deviceA.annotationsDao.insertAnnotation(
+      AnnotationsCompanion.insert(
+        id: 'ann-mid-drop',
+        bookId: 'book-shared',
+        pageNumber: 12,
+        kind: AnnotationKind.freehandInk.storageValue,
+        colorHex: '#9B2C2C',
+        strokeWidth: 2.8,
+        geometryJson: '{"v":1,"pts":[{"x":0.1,"y":0.1,"p":0.5,"t":1}]}',
+        boundsMinX: 0.1,
+        boundsMinY: 0.1,
+        boundsMaxX: 0.2,
+        boundsMaxY: 0.2,
+        createdAt: 5000,
+        updatedAt: 5000,
+      ),
+    );
+
+    // 1. Network drops mid-upload leaving a truncated JSON file in the cloud.
+    cloud.dropMidUpload = true;
+    final interrupted = await syncA.syncNow();
+    expect(interrupted.status, SyncStatus.error);
+    expect(interrupted.nextRetryDelay, equals(const Duration(seconds: 2)));
+    // Queue entry MUST remain intact for retry.
+    expect(await deviceA.syncDao.getPendingCloudEntries(), isNotEmpty);
+
+    // 2. Device B syncs while the truncated file sits in the cloud -> ignores corrupt file safely.
+    final peerDuringCorrupt = await syncB.syncNow();
+    expect(peerDuringCorrupt.status, SyncStatus.synced);
+
+    // 3. Network recovers: Device A retries upload, Device B pulls valid delta cleanly.
+    cloud.dropMidUpload = false;
+    expect((await syncA.syncNow()).status, SyncStatus.synced);
+    expect(await deviceA.syncDao.getPendingCloudEntries(), isEmpty);
+
+    expect((await syncB.syncNow()).status, SyncStatus.synced);
+    final peerAnns = await deviceB.annotationsDao
+        .watchPageAnnotations('book-shared', 12)
+        .first;
+    expect(peerAnns.map((a) => a.id), equals(['ann-mid-drop']));
+  });
+
+  test('CloudPathSanitizer and FileVault reject path traversal & control chars',
+      () {
+    expect(
+      () => CloudPathSanitizer.sanitizeRelativePath('../secrets.json'),
+      throwsArgumentError,
+    );
+    expect(
+      () => CloudPathSanitizer.sanitizeRelativePath('deltas/../../evil.json'),
+      throwsArgumentError,
+    );
+    expect(
+      () => CloudPathSanitizer.sanitizeRelativePath('deltas\\bad.json'),
+      throwsArgumentError,
+    );
+    expect(
+      CloudPathSanitizer.sanitizeRelativePath('/deltas/ok_1.sync.json'),
+      equals('deltas/ok_1.sync.json'),
+    );
+    expect(
+      CloudPathSanitizer.sanitizeDeviceId('tab/../../A!'),
+      equals('tab_______A_'),
+    );
+    expect(
+      () => FileVault.assertSafeFileKey('../escape'),
+      throwsArgumentError,
+    );
+    expect(
+      FileVault.assertSafeFileKey('abcdef123456'),
+      equals('abcdef123456'),
+    );
   });
 }

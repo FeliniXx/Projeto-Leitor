@@ -81,11 +81,12 @@ class GoogleDriveProvider implements CloudStorageProvider {
     required Uint8List bytes,
     String contentType = 'application/json',
   }) async {
-    final existingId = await _findIdByName(remoteName);
+    final safeRemoteName = CloudPathSanitizer.sanitizeRelativePath(remoteName);
+    final existingId = await _findIdByName(safeRemoteName);
     const boundary = 'projeto_leitor_boundary_7f9a';
 
     final metadataJson = jsonEncode({
-      'name': remoteName,
+      'name': safeRemoteName,
       if (existingId == null) 'parents': ['appDataFolder'],
     });
 

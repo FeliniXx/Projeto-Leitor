@@ -146,7 +146,8 @@ class SyncEngine {
           createdAtMs: nowMs,
         );
         if (!bundle.isEmpty) {
-          final remoteName = 'deltas/delta_${_deviceId}_$nowMs.sync.json';
+          final safeDevice = CloudPathSanitizer.sanitizeDeviceId(_deviceId);
+          final remoteName = 'deltas/delta_${safeDevice}_$nowMs.sync.json';
           await provider.uploadFile(
             remoteName: remoteName,
             bytes: Uint8List.fromList(utf8.encode(bundle.toJsonString())),
@@ -168,7 +169,13 @@ class SyncEngine {
         final rawBytes = await provider.downloadFile(file.name);
         if (rawBytes == null || rawBytes.isEmpty) continue;
 
-        final bundle = SyncDeltaBundle.fromJsonString(utf8.decode(rawBytes));
+        SyncDeltaBundle bundle;
+        try {
+          bundle = SyncDeltaBundle.fromJsonString(utf8.decode(rawBytes));
+        } on FormatException {
+          // Ignore incomplete/corrupt remote delta without blocking valid files.
+          continue;
+        }
         if (bundle.deviceId != _deviceId) {
           final report = await _syncDao.applyRemoteDeltaBundle(bundle);
           mergedCount += report.totalMerged;
