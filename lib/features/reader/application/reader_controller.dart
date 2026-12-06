@@ -121,20 +121,23 @@ class ReaderController extends ChangeNotifier {
   final ValueNotifier<ReaderToolState> toolState =
       ValueNotifier<ReaderToolState>(const ReaderToolState());
   final ValueNotifier<bool> blockPageSwipe = ValueNotifier<bool>(false);
+  final ValueNotifier<bool> isNavigateMode = ValueNotifier<bool>(true);
+  final ValueNotifier<ReadingColorProfile> colorProfileNotifier =
+      ValueNotifier<ReadingColorProfile>(ReadingColorProfile.naturalPaper);
+  final ValueNotifier<bool?> doublePageOverrideNotifier =
+      ValueNotifier<bool?>(null);
 
   int _currentPage;
   int _totalPages;
-  ReadingColorProfile _colorProfile = ReadingColorProfile.naturalPaper;
   bool _showOverlay = true;
   bool _showTtsPanel = false;
-  bool? _doublePageOverride;
 
   int get currentPage => _currentPage;
   int get totalPages => _totalPages;
-  ReadingColorProfile get colorProfile => _colorProfile;
+  ReadingColorProfile get colorProfile => colorProfileNotifier.value;
   bool get showOverlay => _showOverlay;
   bool get showTtsPanel => _showTtsPanel;
-  bool? get doublePageOverride => _doublePageOverride;
+  bool? get doublePageOverride => doublePageOverrideNotifier.value;
   bool get isAnnotating => toolState.value.toolMode != AnnotationToolMode.navigate;
 
   /// Synchronizes document page count once the PDF metadata is loaded.
@@ -149,7 +152,8 @@ class ReaderController extends ChangeNotifier {
   }
 
   bool resolveDoublePage(BoxConstraints constraints) {
-    if (_doublePageOverride != null) return _doublePageOverride!;
+    final override = doublePageOverrideNotifier.value;
+    if (override != null) return override;
     return constraints.maxWidth >= 760 &&
         constraints.maxWidth > constraints.maxHeight;
   }
@@ -210,13 +214,13 @@ class ReaderController extends ChangeNotifier {
   }
 
   void setColorProfile(ReadingColorProfile profile) {
-    if (_colorProfile == profile) return;
-    _colorProfile = profile;
+    if (colorProfileNotifier.value == profile) return;
+    colorProfileNotifier.value = profile;
     if (!_disposed) notifyListeners();
   }
 
   void toggleDoublePage(bool currentIsDoublePage) {
-    _doublePageOverride = !currentIsDoublePage;
+    doublePageOverrideNotifier.value = !currentIsDoublePage;
     if (!_disposed) notifyListeners();
   }
 
@@ -294,10 +298,13 @@ class ReaderController extends ChangeNotifier {
 
   void _syncSwipeLock() {
     final currentTools = toolState.value;
+    final navigate = currentTools.toolMode == AnnotationToolMode.navigate;
+    if (navigate != isNavigateMode.value) {
+      isNavigateMode.value = navigate;
+    }
     final shouldBlock = isZoomed.value ||
         isActivelyDrawing.value ||
-        (currentTools.toolMode != AnnotationToolMode.navigate &&
-            !currentTools.stylusOnlyMode);
+        (!navigate && !currentTools.stylusOnlyMode);
     if (shouldBlock != blockPageSwipe.value) {
       blockPageSwipe.value = shouldBlock;
     }
@@ -442,6 +449,9 @@ class ReaderController extends ChangeNotifier {
     zoomScale.dispose();
     toolState.dispose();
     blockPageSwipe.dispose();
+    isNavigateMode.dispose();
+    colorProfileNotifier.dispose();
+    doublePageOverrideNotifier.dispose();
     super.dispose();
   }
 }

@@ -5,11 +5,13 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:projeto_leitor/app/theme/reading_themes.dart';
 import 'package:projeto_leitor/core/database/app_database.dart';
 import 'package:projeto_leitor/core/database/tables/tables.dart';
 import 'package:projeto_leitor/core/network/network_probe.dart';
 import 'package:projeto_leitor/features/annotations/domain/ink_stroke.dart';
 import 'package:projeto_leitor/features/annotations/domain/text_line_index.dart';
+import 'package:projeto_leitor/features/annotations/presentation/annotation_canvas_layer.dart';
 import 'package:projeto_leitor/features/bookshelf/domain/library_filter_state.dart';
 import 'package:projeto_leitor/features/reader/application/reader_controller.dart';
 import 'package:projeto_leitor/features/reader/presentation/widgets/reader_overlays_stack.dart';
@@ -98,25 +100,46 @@ void main() {
         );
 
         var controllerNotifications = 0;
+        var colorNotifications = 0;
+        var doublePageNotifications = 0;
         controller.addListener(() => controllerNotifications++);
+        controller.colorProfileNotifier.addListener(() => colorNotifications++);
+        controller.doublePageOverrideNotifier
+            .addListener(() => doublePageNotifications++);
+
+        // Switching into hybridPen while stylusOnlyMode is true updates
+        // isNavigateMode without blocking finger page swipes.
+        expect(controller.isNavigateMode.value, isTrue);
+        controller.selectTool(AnnotationToolMode.hybridPen);
+        expect(controller.isNavigateMode.value, isFalse);
+        expect(controller.blockPageSwipe.value, isFalse);
 
         // High-frequency drawing/zoom/tool updates must NOT rebuild the PDF layout.
         controller.setActiveDrawing(true);
-        controller.selectTool(AnnotationToolMode.hybridPen);
         controller.selectInkColor('#9B2C2C');
         controller.cycleStrokeWidth();
         controller.updateZoom(2.0);
         controller.setActiveDrawing(false);
 
         expect(controllerNotifications, equals(0));
+        expect(colorNotifications, equals(0));
+        expect(doublePageNotifications, equals(0));
         expect(controller.toolState.value.inkColorHex, equals('#9B2C2C'));
         expect(controller.toolState.value.strokeWidth, closeTo(4.2, 1e-6));
         expect(controller.isZoomed.value, isTrue);
 
-        // Changing page triggers controller notification & schedules persistence.
+        // Changing page & toggling overlay trigger main controller notifications
+        // without notifying colorProfileNotifier or doublePageOverrideNotifier.
         controller.setCurrentPage(18);
-        expect(controllerNotifications, equals(1));
+        controller.toggleOverlay();
+        expect(controllerNotifications, equals(2));
+        expect(colorNotifications, equals(0));
+        expect(doublePageNotifications, equals(0));
         await Future<void>.delayed(const Duration(milliseconds: 60));
+
+        // Explicit color profile change notifies colorProfileNotifier cleanly.
+        controller.setColorProfile(ReadingColorProfile.sepia);
+        expect(colorNotifications, equals(1));
 
         final progress = await (db.select(db.readingProgresses)
               ..where((t) => t.bookId.equals('book-reader-test')))
@@ -163,6 +186,20 @@ void main() {
         var pdfPageBuilds = 0;
         final emptyIndex = Future.value(TextLineIndex(fragments: const []));
 
+        await tester.runAsync(() async {
+          await controller.commitInkStroke(
+            1,
+            const InkStroke(
+              colorHex: '#1E293B',
+              baseWidth: 2.6,
+              points: [
+                InkPoint(offset: Offset(0.1, 0.1), pressure: 0.5, timestamp: 1),
+                InkPoint(offset: Offset(0.2, 0.2), pressure: 0.7, timestamp: 5),
+              ],
+            ),
+          );
+        });
+
         await tester.pumpWidget(
           ProviderScope(
             child: MaterialApp(
@@ -195,9 +232,22 @@ void main() {
           ),
         );
         await tester.pump();
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 25)),
+        );
+        await tester.pump();
         expect(pdfPageBuilds, equals(1));
+        expect(
+          tester
+              .widget<AnnotationCanvasLayer>(
+                find.byType(AnnotationCanvasLayer),
+              )
+              .committedAnnotations,
+          hasLength(1),
+        );
 
-        // Mutate S Pen state repeatedly.
+        // Mutate S Pen state repeatedly; committedAnnotations must remain cached
+        // without stream recreation/flicker, and pdfPageBuilds stays at 1.
         controller.selectTool(AnnotationToolMode.hybridPen);
         controller.setActiveDrawing(true);
         controller.selectInkColor('#1D4ED8');
@@ -207,6 +257,14 @@ void main() {
         await tester.pump();
 
         expect(pdfPageBuilds, equals(1));
+        expect(
+          tester
+              .widget<AnnotationCanvasLayer>(
+                find.byType(AnnotationCanvasLayer),
+              )
+              .committedAnnotations,
+          hasLength(1),
+        );
         expect(find.byType(RepaintBoundary), findsWidgets);
 
         controller.dispose();

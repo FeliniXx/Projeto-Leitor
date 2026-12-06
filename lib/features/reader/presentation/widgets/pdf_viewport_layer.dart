@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../../../app/theme/reading_themes.dart';
 import '../../../../core/database/daos/annotations_dao.dart';
 import '../../../annotations/domain/text_line_index.dart';
-import '../../../annotations/presentation/annotation_canvas_layer.dart';
 import '../../application/reader_controller.dart';
 import '../../domain/reader_color_filter.dart';
 import 'reader_overlays_stack.dart';
@@ -42,54 +42,60 @@ class PdfViewportLayer extends StatelessWidget {
       isDoublePage: isDoublePage,
     );
 
-    return ValueListenableBuilder<bool>(
+    final interactiveViewport = ValueListenableBuilder<bool>(
       valueListenable: controller.blockPageSwipe,
       builder: (context, blockSwipe, _) {
-        final canTapNavigate = controller.toolState.value.toolMode ==
-            AnnotationToolMode.navigate;
+        return InteractiveViewer(
+          transformationController: zoomController,
+          panEnabled: !blockSwipe,
+          minScale: 1.0,
+          maxScale: 4.0,
+          child: PageView.builder(
+            controller: pageController,
+            allowImplicitScrolling: false,
+            physics: blockSwipe
+                ? const NeverScrollableScrollPhysics()
+                : const BouncingScrollPhysics(),
+            itemCount: spreadCount,
+            onPageChanged: (spreadIndex) {
+              final pages = ReaderSpreadHelper.pagesForSpread(
+                spreadIndex: spreadIndex,
+                totalPages: totalPages,
+                isDoublePage: isDoublePage,
+              );
+              if (pages.isNotEmpty) {
+                controller.setCurrentPage(pages.first);
+              }
+            },
+            itemBuilder: (context, spreadIndex) {
+              final pages = ReaderSpreadHelper.pagesForSpread(
+                spreadIndex: spreadIndex,
+                totalPages: totalPages,
+                isDoublePage: isDoublePage,
+              );
+              return _BookSpreadCanvas(
+                document: document,
+                bookId: bookId,
+                annotationsDao: annotationsDao,
+                controller: controller,
+                lineIndexLoader: lineIndexLoader,
+                pageNumbers: pages,
+                isDoublePage: isDoublePage,
+              );
+            },
+          ),
+        );
+      },
+    );
+
+    return ValueListenableBuilder<bool>(
+      valueListenable: controller.isNavigateMode,
+      child: interactiveViewport,
+      builder: (context, canTapNavigate, child) {
         return GestureDetector(
           onTap: canTapNavigate ? controller.toggleOverlay : null,
           onDoubleTap: canTapNavigate ? onToggleZoom : null,
-          child: InteractiveViewer(
-            transformationController: zoomController,
-            panEnabled: !blockSwipe,
-            minScale: 1.0,
-            maxScale: 4.0,
-            child: PageView.builder(
-              controller: pageController,
-              allowImplicitScrolling: false,
-              physics: blockSwipe
-                  ? const NeverScrollableScrollPhysics()
-                  : const BouncingScrollPhysics(),
-              itemCount: spreadCount,
-              onPageChanged: (spreadIndex) {
-                final pages = ReaderSpreadHelper.pagesForSpread(
-                  spreadIndex: spreadIndex,
-                  totalPages: totalPages,
-                  isDoublePage: isDoublePage,
-                );
-                if (pages.isNotEmpty) {
-                  controller.setCurrentPage(pages.first);
-                }
-              },
-              itemBuilder: (context, spreadIndex) {
-                final pages = ReaderSpreadHelper.pagesForSpread(
-                  spreadIndex: spreadIndex,
-                  totalPages: totalPages,
-                  isDoublePage: isDoublePage,
-                );
-                return _BookSpreadCanvas(
-                  document: document,
-                  bookId: bookId,
-                  annotationsDao: annotationsDao,
-                  controller: controller,
-                  lineIndexLoader: lineIndexLoader,
-                  pageNumbers: pages,
-                  isDoublePage: isDoublePage,
-                );
-              },
-            ),
-          ),
+          child: child,
         );
       },
     );
@@ -162,11 +168,11 @@ class _BookSpreadCanvas extends StatelessWidget {
       ),
     );
 
-    return ListenableBuilder(
-      listenable: controller,
+    return ValueListenableBuilder<ReadingColorProfile>(
+      valueListenable: controller.colorProfileNotifier,
       child: content,
-      builder: (context, child) {
-        final filter = ReaderColorFilter.forProfile(controller.colorProfile);
+      builder: (context, profile, child) {
+        final filter = ReaderColorFilter.forProfile(profile);
         if (filter == null) return child!;
         return ColorFiltered(colorFilter: filter, child: child);
       },

@@ -131,6 +131,7 @@ class SyncEngine {
       ),
     );
 
+    await _syncDao.compactQueue();
     final pending = await _syncDao.getPendingCloudEntries();
     final pendingIds = pending.map((e) => e.id).toList(growable: false);
     var pushedCount = 0;

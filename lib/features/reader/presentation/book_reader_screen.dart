@@ -166,67 +166,74 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       );
     }
 
-    return ListenableBuilder(
-      listenable: _controller,
-      builder: (context, _) {
-        final bgColor = AppPalettes.backgroundFor(_controller.colorProfile);
+    final layoutBody = LayoutBuilder(
+      builder: (context, constraints) {
+        return ValueListenableBuilder<bool?>(
+          valueListenable: _controller.doublePageOverrideNotifier,
+          builder: (context, _, _) {
+            final isDoublePage = _controller.resolveDoublePage(constraints);
+
+            return PdfDocumentViewBuilder.file(
+              pdfPath,
+              builder: (context, document) {
+                if (document == null) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (document.pages.isEmpty) {
+                  return const Center(child: Text('Documento PDF vazio.'));
+                }
+
+                _controller.syncTotalPages(document.pages.length);
+                _syncPageController(
+                  totalPages: _controller.totalPages,
+                  isDoublePage: isDoublePage,
+                );
+
+                return Stack(
+                  children: [
+                    PdfViewportLayer(
+                      document: document,
+                      bookId: widget.item.book.id,
+                      annotationsDao: ref.read(annotationsDaoProvider),
+                      controller: _controller,
+                      zoomController: _zoomController,
+                      pageController: _pageController!,
+                      isDoublePage: isDoublePage,
+                      lineIndexLoader: (pageNumber) =>
+                          _lineIndexForPage(document, pageNumber),
+                      onToggleZoom: _toggleZoom,
+                    ),
+                    ReaderChrome(
+                      bookTitle: widget.item.book.title,
+                      controller: _controller,
+                      isDoublePage: isDoublePage,
+                      ttsLoader: PdfrxTtsContentLoader(document).load,
+                      onJumpToPage: (page) =>
+                          _jumpToPage(page, isDoublePage: isDoublePage),
+                      onStepSpread: (delta) =>
+                          _stepSpread(delta, isDoublePage: isDoublePage),
+                      onOpenToc: () =>
+                          unawaited(_openToc(document, isDoublePage)),
+                      onResetZoom: () {
+                        _zoomController.value = Matrix4.identity();
+                      },
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+
+    return ValueListenableBuilder<ReadingColorProfile>(
+      valueListenable: _controller.colorProfileNotifier,
+      child: layoutBody,
+      builder: (context, profile, child) {
         return Scaffold(
-          backgroundColor: bgColor,
-          body: LayoutBuilder(
-            builder: (context, constraints) {
-              final isDoublePage = _controller.resolveDoublePage(constraints);
-
-              return PdfDocumentViewBuilder.file(
-                pdfPath,
-                builder: (context, document) {
-                  if (document == null) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (document.pages.isEmpty) {
-                    return const Center(child: Text('Documento PDF vazio.'));
-                  }
-
-                  _controller.syncTotalPages(document.pages.length);
-                  _syncPageController(
-                    totalPages: _controller.totalPages,
-                    isDoublePage: isDoublePage,
-                  );
-
-                  return Stack(
-                    children: [
-                      PdfViewportLayer(
-                        document: document,
-                        bookId: widget.item.book.id,
-                        annotationsDao: ref.read(annotationsDaoProvider),
-                        controller: _controller,
-                        zoomController: _zoomController,
-                        pageController: _pageController!,
-                        isDoublePage: isDoublePage,
-                        lineIndexLoader: (pageNumber) =>
-                            _lineIndexForPage(document, pageNumber),
-                        onToggleZoom: _toggleZoom,
-                      ),
-                      ReaderChrome(
-                        bookTitle: widget.item.book.title,
-                        controller: _controller,
-                        isDoublePage: isDoublePage,
-                        ttsLoader: PdfrxTtsContentLoader(document).load,
-                        onJumpToPage: (page) =>
-                            _jumpToPage(page, isDoublePage: isDoublePage),
-                        onStepSpread: (delta) =>
-                            _stepSpread(delta, isDoublePage: isDoublePage),
-                        onOpenToc: () =>
-                            unawaited(_openToc(document, isDoublePage)),
-                        onResetZoom: () {
-                          _zoomController.value = Matrix4.identity();
-                        },
-                      ),
-                    ],
-                  );
-                },
-              );
-            },
-          ),
+          backgroundColor: AppPalettes.backgroundFor(profile),
+          body: child,
         );
       },
     );

@@ -10,8 +10,9 @@ import '../../application/reader_controller.dart';
 
 /// Per-page interactive overlay stack isolated inside a [RepaintBoundary] so
 /// active S Pen drawing, ink color/width switches, and TTS highlights never
-/// repaint or rebuild the underlying PDF page image.
-class ReaderOverlaysStack extends StatelessWidget {
+/// repaint or rebuild the underlying PDF page image, and Drift page streams
+/// stay cached across S Pen tool updates.
+class ReaderOverlaysStack extends StatefulWidget {
   const ReaderOverlaysStack({
     super.key,
     required this.bookId,
@@ -32,30 +33,62 @@ class ReaderOverlaysStack extends StatelessWidget {
   final ReaderController controller;
 
   @override
+  State<ReaderOverlaysStack> createState() => _ReaderOverlaysStackState();
+}
+
+class _ReaderOverlaysStackState extends State<ReaderOverlaysStack> {
+  late Stream<List<Annotation>> _annotationsStream;
+  late Stream<List<StickyNote>> _stickyNotesStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _initStreams();
+  }
+
+  @override
+  void didUpdateWidget(covariant ReaderOverlaysStack oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.bookId != widget.bookId ||
+        oldWidget.pageNumber != widget.pageNumber ||
+        !identical(oldWidget.annotationsDao, widget.annotationsDao)) {
+      _initStreams();
+    }
+  }
+
+  void _initStreams() {
+    _annotationsStream = widget.annotationsDao.watchPageAnnotations(
+      widget.bookId,
+      widget.pageNumber,
+    );
+    _stickyNotesStream = widget.annotationsDao.watchPageStickyNotes(
+      widget.bookId,
+      widget.pageNumber,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return RepaintBoundary(
       child: ValueListenableBuilder<ReaderToolState>(
-        valueListenable: controller.toolState,
+        valueListenable: widget.controller.toolState,
         builder: (context, tools, _) {
           return ValueListenableBuilder<double>(
-            valueListenable: controller.zoomScale,
+            valueListenable: widget.controller.zoomScale,
             builder: (context, zoom, _) {
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  TtsHighlightOverlay(pageNumber: pageNumber),
+                  TtsHighlightOverlay(pageNumber: widget.pageNumber),
                   FutureBuilder<TextLineIndex>(
-                    future: lineIndexFuture,
+                    future: widget.lineIndexFuture,
                     builder: (context, lineSnap) {
                       return StreamBuilder<List<Annotation>>(
-                        stream: annotationsDao.watchPageAnnotations(
-                          bookId,
-                          pageNumber,
-                        ),
+                        stream: _annotationsStream,
                         builder: (context, annSnap) {
                           return AnnotationCanvasLayer(
-                            pageWidthPt: pageWidthPt,
-                            pageHeightPt: pageHeightPt,
+                            pageWidthPt: widget.pageWidthPt,
+                            pageHeightPt: widget.pageHeightPt,
                             lineIndex: lineSnap.data,
                             toolMode: tools.toolMode,
                             stylusOnlyMode: tools.stylusOnlyMode,
@@ -64,45 +97,46 @@ class ReaderOverlaysStack extends StatelessWidget {
                             strokeWidth: tools.strokeWidth,
                             zoomScale: zoom,
                             committedAnnotations: annSnap.data ?? const [],
-                            onCommitInkStroke: (stroke) =>
-                                controller.commitInkStroke(pageNumber, stroke),
+                            onCommitInkStroke: (stroke) => widget.controller
+                                .commitInkStroke(widget.pageNumber, stroke),
                             onCommitMagneticHighlight: (highlight) =>
-                                controller.commitMagneticHighlight(
-                              pageNumber,
+                                widget.controller.commitMagneticHighlight(
+                              widget.pageNumber,
                               highlight,
                             ),
                             onEraseAtNormalized: (pt, radius) =>
-                                controller.eraseAtNormalized(
-                              pageNumber,
+                                widget.controller.eraseAtNormalized(
+                              widget.pageNumber,
                               pt,
                               radius,
                             ),
                             onCreateStickyNoteAtNormalized: (pt) =>
-                                controller.createStickyNoteAtNormalized(
-                              pageNumber,
+                                widget.controller
+                                    .createStickyNoteAtNormalized(
+                              widget.pageNumber,
                               pt,
                             ),
-                            onActiveDrawingChanged: controller.setActiveDrawing,
+                            onActiveDrawingChanged:
+                                widget.controller.setActiveDrawing,
                           );
                         },
                       );
                     },
                   ),
                   StreamBuilder<List<StickyNote>>(
-                    stream: annotationsDao.watchPageStickyNotes(
-                      bookId,
-                      pageNumber,
-                    ),
+                    stream: _stickyNotesStream,
                     builder: (context, noteSnap) {
                       final notes = noteSnap.data ?? const [];
                       if (notes.isEmpty) return const SizedBox.shrink();
                       return StickyNoteOverlay(
                         notes: notes,
                         initiallyExpandedNoteId: tools.newlyCreatedNoteId,
-                        onUpdateContent: annotationsDao.updateStickyNoteContent,
+                        onUpdateContent:
+                            widget.annotationsDao.updateStickyNoteContent,
                         onUpdatePosition:
-                            annotationsDao.updateStickyNotePosition,
-                        onDeleteNote: annotationsDao.softDeleteStickyNote,
+                            widget.annotationsDao.updateStickyNotePosition,
+                        onDeleteNote:
+                            widget.annotationsDao.softDeleteStickyNote,
                       );
                     },
                   ),
