@@ -18,6 +18,9 @@ void main() {
       pageCount: 200,
       readingStatus: 'in_progress',
       indexingStatus: 'pending',
+      isFavorite: false,
+      isToRead: false,
+      isDownloaded: true,
       addedAt: 1,
       updatedAt: 1,
     );
@@ -94,6 +97,9 @@ void main() {
       pageCount: 120,
       readingStatus: 'unread',
       indexingStatus: 'pending',
+      isFavorite: false,
+      isToRead: false,
+      isDownloaded: true,
       addedAt: 1,
       updatedAt: 1,
     );

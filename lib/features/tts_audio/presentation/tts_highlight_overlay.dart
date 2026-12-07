@@ -6,14 +6,22 @@ import '../../../app/di/core_providers.dart';
 /// Paints the passage currently being narrated over the PDF page [pageNumber].
 /// Coordinates are normalized to the page box, so it stays aligned at any zoom.
 class TtsHighlightOverlay extends ConsumerWidget {
-  const TtsHighlightOverlay({super.key, required this.pageNumber});
+  const TtsHighlightOverlay({
+    super.key,
+    required this.pageNumber,
+    this.bookId,
+  });
 
   final int pageNumber;
+  final String? bookId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final highlight = ref.watch(ttsHighlightProvider);
     if (highlight == null ||
+        (bookId != null &&
+            highlight.bookId != null &&
+            highlight.bookId != bookId) ||
         highlight.pageNumber != pageNumber ||
         highlight.rects.isEmpty) {
       return const SizedBox.shrink();

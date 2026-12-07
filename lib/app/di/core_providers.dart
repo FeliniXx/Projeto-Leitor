@@ -7,5 +7,6 @@ library;
 export 'ai_curator_providers.dart';
 export 'bookshelf_providers.dart';
 export 'database_providers.dart';
+export 'reader_providers.dart';
 export 'sync_providers.dart';
 export 'tts_focus_providers.dart';

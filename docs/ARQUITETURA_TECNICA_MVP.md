@@ -25,19 +25,20 @@ lib/
 │   │   ├── database_providers.dart
 │   │   ├── bookshelf_providers.dart
 │   │   ├── ai_curator_providers.dart
+│   │   ├── reader_providers.dart
 │   │   ├── sync_providers.dart
 │   │   └── tts_focus_providers.dart
 │   └── theme/                  # Perfis visuais (Papel Natural, Sépia, Noturno, Alto Contraste)
 ├── core/
-│   ├── database/               # Drift tables, triggers FTS5, DAOs e sync_queue_compactor.dart
-│   ├── storage/                # FileVault (SHA-256 + assertSafeFileKey anti-traversal)
+│   ├── database/               # Drift tables v2 (incl. Bookmarks), DAOs (BookmarksDao), migrations e sync_queue_compactor.dart
+│   ├── storage/                # FileVault (SHA-256 + assertSafeFileKey) e CacheEvictionService (LRU + TTL)
 │   ├── network/                # OAuth2 PKCE, SecureTokenStore, NetworkReachabilityProbe
 │   └── platform/               # PlatformChannels e FocusModeBridge (DND Android / Focus Filter iOS)
 └── features/
     ├── bookshelf/              # domain/ (BookshelfMetrics, LibraryFilterState) + Estante + filtros
-    ├── library_import/         # Seletor local, ImportBookService, PdfiumMetadataExtractor, SpineColorExtractor
-    ├── sync/                   # CloudStorageProvider (Drive/OneDrive/Dropbox), SyncEngine, CloudPathSanitizer
-    ├── reader/                 # ReaderController, PdfViewportLayer, ReaderOverlaysStack (RepaintBoundary), ReaderChrome
+    ├── library_import/         # Seletor local, ImportBookService (offload + SHA-256 reconnect), PdfiumMetadataExtractor
+    ├── sync/                   # CloudStorageProvider, SyncDeltaBundle v2, SyncEngine, CloudPathSanitizer
+    ├── reader/                 # ReaderController, PdfViewportLayer, ReaderOverlaysStack, ReaderChrome, SplitBookReaderScreen
     ├── annotations/            # TextLineIndex, StrokeModeClassifier (S Pen magnético vs escrita livre), StickyNoteOverlay
     ├── ai_indexing/            # BookIndexingPipeline (Isolate), TextChunker, EmbeddingProvider, LlmClient, AutoShelfService
     ├── curator_search/         # HybridSearchEngine (BM25 + Cosseno via RRF), Curador animado e customização
@@ -206,7 +207,7 @@ Este é um dos diferenciais centrais do app e deve ser tratado com precisão geo
 
 ## 7. Roadmap de Implementação
 
-### Níveis 0A a 6 (Concluídos)
+### Níveis 0A a 7 (Concluídos)
 - [x] **Nível 0A & 0B:** Setup Flutter (Android/iOS), Drift + FTS5 + `sync_queue_entries`, `FileVault` (SHA-256 + validação anti-traversal) e `ImportBookService`.
 - [x] **Nível 1 (MVP):** Estante virtual física (lombadas recolhidas ↔ capas expandidas, marca-páginas vermelho contínuo), filtros combinados e Leitor PDF estilo livro.
 - [x] **Nível 2:** Motor híbrido S Pen (`TextLineIndex`, `StrokeModeClassifier`, `RepaintBoundary`, pressão, botão lateral, rejeição de palma) e post-its normalizados.
@@ -214,9 +215,9 @@ Este é um dos diferenciais centrais do app e deve ser tratado com precisão geo
 - [x] **Nível 4:** Orquestrador TTS híbrido (nativo offline + clonagem com cache SHA-256), destaque sincronizado e Modo Foco com bridge nativa Android DND / iOS Focus Filter.
 - [x] **Nível 5:** Conectores Drive (`AppData`), OneDrive (`Approot`) e Dropbox (`App Folder`) com OAuth2 PKCE (Keystore/Keychain), `SyncEngine` LWW + tombstones, testes de conflito/queda de rede e CI no GitHub Actions.
 - [x] **Nível 6:** Saneamento de repositório/`.gitignore`/`pubspec.yaml`, desacoplamento completo de DI (`lib/app/di/` sem UI), consolidação de `core/platform` e `core/network`, compactação de `sync_queue_entries` nos DAOs e refatoração modular do `BookReaderScreen`.
+- [x] **Nível 7:** Migração Drift Schema v2 (`Bookmarks`, séries/favoritos/Para Ler/idioma TTS/`is_downloaded`, sincronia leitura↔áudio + snapshot tests), offload de PDF com reconexão via SHA-256, `CacheEvictionService` LRU/TTL, `UIApplicationSupportsMultipleScenes: true` no `Info.plist` e modo Multi-Documento / Tela Dividida com isolamento no Riverpod.
 
-### Expansão Pós-Nível 6 (Planejado)
-- [ ] **Nível 7:** Migração Drift Schema v2 (`bookmarks`, séries, Favoritos, Para Ler, idioma TTS, sincronia leitura↔áudio), offload de PDF local com reconexão via `file_hash`, política LRU de cache e multi-documento / tela dividida (`UIApplicationSupportsMultipleScenes`).
+### Expansão Pós-Nível 7 (Planejado)
 - [ ] **Nível 8:** Conforto avançado em PDF (corte automático de margens, divisão de páginas duplas escaneadas, histórico de saltos, páginas restantes no capítulo, gesto lateral de brilho), Dicionário ao toque + "Perguntar ao Curador" e melhorias de continuidade/anotação rápida no TTS.
 - [ ] **Nível 9:** Abertura leve das portas da biblioteca histórica (<1,5s com skip ao toque), Mesa de Leitura (`in_progress`) + prateleiras filtráveis ao fundo (botão e voz), `WakeWordEngine` offline (`"Hey, Curador!"` → `"Olá, como posso ajudar?"`) e Menu de Configurações completo.
 

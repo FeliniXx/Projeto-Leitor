@@ -20,6 +20,9 @@ class BookFilter {
     this.addedBefore,
     this.status,
     this.shelfId,
+    this.onlyFavorites,
+    this.onlyToRead,
+    this.seriesName,
     this.sortOrder = BooksSortOrder.recentActivity,
   });
 
@@ -28,6 +31,9 @@ class BookFilter {
   final DateTime? addedBefore;
   final ReadingStatus? status;
   final String? shelfId;
+  final bool? onlyFavorites;
+  final bool? onlyToRead;
+  final String? seriesName;
   final BooksSortOrder sortOrder;
 
   BookFilter copyWith({
@@ -39,6 +45,12 @@ class BookFilter {
     bool clearStatus = false,
     String? shelfId,
     bool clearShelf = false,
+    bool? onlyFavorites,
+    bool clearOnlyFavorites = false,
+    bool? onlyToRead,
+    bool clearOnlyToRead = false,
+    String? seriesName,
+    bool clearSeriesName = false,
     BooksSortOrder? sortOrder,
   }) {
     return BookFilter(
@@ -47,6 +59,10 @@ class BookFilter {
       addedBefore: addedBefore ?? this.addedBefore,
       status: clearStatus ? null : (status ?? this.status),
       shelfId: clearShelf ? null : (shelfId ?? this.shelfId),
+      onlyFavorites:
+          clearOnlyFavorites ? null : (onlyFavorites ?? this.onlyFavorites),
+      onlyToRead: clearOnlyToRead ? null : (onlyToRead ?? this.onlyToRead),
+      seriesName: clearSeriesName ? null : (seriesName ?? this.seriesName),
       sortOrder: sortOrder ?? this.sortOrder,
     );
   }
@@ -60,12 +76,24 @@ class BookFilter {
         other.addedBefore == addedBefore &&
         other.status == status &&
         other.shelfId == shelfId &&
+        other.onlyFavorites == onlyFavorites &&
+        other.onlyToRead == onlyToRead &&
+        other.seriesName == seriesName &&
         other.sortOrder == sortOrder;
   }
 
   @override
-  int get hashCode =>
-      Object.hash(author, addedAfter, addedBefore, status, shelfId, sortOrder);
+  int get hashCode => Object.hash(
+        author,
+        addedAfter,
+        addedBefore,
+        status,
+        shelfId,
+        onlyFavorites,
+        onlyToRead,
+        seriesName,
+        sortOrder,
+      );
 }
 
 class BookWithProgress {
@@ -99,6 +127,12 @@ class BookWithProgress {
 )
 class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
   BooksDao(super.db);
+
+  Future<Book?> findById(String bookId) {
+    return (select(books)
+          ..where((t) => t.id.equals(bookId) & t.deletedAt.isNull()))
+        .getSingleOrNull();
+  }
 
   Future<Book?> findActiveByHash(String fileHash) {
     return (select(books)
@@ -169,6 +203,15 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
           filter.addedBefore!.millisecondsSinceEpoch,
         ),
       );
+    }
+    if (filter.onlyFavorites == true) {
+      query.where(books.isFavorite.equals(true));
+    }
+    if (filter.onlyToRead == true) {
+      query.where(books.isToRead.equals(true));
+    }
+    if (filter.seriesName != null && filter.seriesName!.trim().isNotEmpty) {
+      query.where(books.seriesName.equals(filter.seriesName!.trim()));
     }
 
     query.orderBy(_buildOrdering(filter.sortOrder));
@@ -315,6 +358,181 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
         nowMs: now,
       );
     });
+  }
+
+  /// Updates series, quick lists, or preferred TTS language and queues a
+  /// compacted book metadata delta for cloud sync.
+  Future<void> updateBookOrganization({
+    required String bookId,
+    String? seriesName,
+    bool clearSeries = false,
+    int? seriesIndex,
+    bool? isFavorite,
+    bool? isToRead,
+    String? preferredTtsLanguage,
+    bool clearPreferredTtsLanguage = false,
+  }) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await transaction(() async {
+      final existing = await (select(books)..where((t) => t.id.equals(bookId)))
+          .getSingleOrNull();
+      if (existing == null) return;
+
+      final nextSeriesName =
+          clearSeries ? null : (seriesName ?? existing.seriesName);
+      final nextSeriesIndex =
+          clearSeries ? null : (seriesIndex ?? existing.seriesIndex);
+      final nextFavorite = isFavorite ?? existing.isFavorite;
+      final nextToRead = isToRead ?? existing.isToRead;
+      final nextLang = clearPreferredTtsLanguage
+          ? null
+          : (preferredTtsLanguage ?? existing.preferredTtsLanguage);
+
+      await (update(books)..where((t) => t.id.equals(bookId))).write(
+        BooksCompanion(
+          seriesName: Value(nextSeriesName),
+          seriesIndex: Value(nextSeriesIndex),
+          isFavorite: Value(nextFavorite),
+          isToRead: Value(nextToRead),
+          preferredTtsLanguage: Value(nextLang),
+          updatedAt: Value(now),
+        ),
+      );
+
+      await _enqueueSync(
+        entityType: 'book',
+        entityId: bookId,
+        operation: 'upsert',
+        payload: {
+          'id': bookId,
+          'series_name': nextSeriesName,
+          'series_index': nextSeriesIndex,
+          'is_favorite': nextFavorite,
+          'is_to_read': nextToRead,
+          'preferred_tts_language': nextLang,
+          'updated_at': now,
+        },
+        nowMs: now,
+      );
+    });
+  }
+
+  /// Persists synchronized TTS position (`lastTtsPage`, `lastTtsSegmentIndex`)
+  /// alongside visual reading progress and enqueues a compacted delta.
+  Future<void> updateTtsSyncPosition({
+    required String bookId,
+    required int lastTtsPage,
+    required int lastTtsSegmentIndex,
+  }) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await transaction(() async {
+      final book = await (select(books)..where((t) => t.id.equals(bookId)))
+          .getSingleOrNull();
+      if (book == null) return;
+
+      final existingProgress = await (select(readingProgresses)
+            ..where((t) => t.bookId.equals(bookId)))
+          .getSingleOrNull();
+      final clampedPage = book.pageCount > 0
+          ? lastTtsPage.clamp(1, book.pageCount)
+          : (lastTtsPage < 1 ? 1 : lastTtsPage);
+      final safeSeg = lastTtsSegmentIndex < 0 ? 0 : lastTtsSegmentIndex;
+
+      if (existingProgress == null) {
+        await into(readingProgresses).insert(
+          ReadingProgressesCompanion.insert(
+            bookId: bookId,
+            currentPage: Value(clampedPage),
+            furthestPage: Value(clampedPage),
+            lastTtsPage: Value(clampedPage),
+            lastTtsSegmentIndex: Value(safeSeg),
+            lastReadAt: now,
+            updatedAt: now,
+          ),
+        );
+      } else {
+        await (update(readingProgresses)
+              ..where((t) => t.bookId.equals(bookId)))
+            .write(
+          ReadingProgressesCompanion(
+            lastTtsPage: Value(clampedPage),
+            lastTtsSegmentIndex: Value(safeSeg),
+            updatedAt: Value(now),
+          ),
+        );
+      }
+
+      await _enqueueSync(
+        entityType: 'progress',
+        entityId: bookId,
+        operation: 'upsert',
+        payload: {
+          'book_id': bookId,
+          'last_tts_page': clampedPage,
+          'last_tts_segment_index': safeSeg,
+          'updated_at': now,
+        },
+        nowMs: now,
+      );
+    });
+  }
+
+  /// Marks a book's local PDF binary as offloaded while keeping all metadata,
+  /// cover thumbnail, reading progress, bookmarks, annotations, and sticky notes.
+  /// Leaves `updatedAt` untouched because local disk state is device-specific.
+  Future<void> markBookOffloaded(String bookId) async {
+    await (update(books)..where((t) => t.id.equals(bookId))).write(
+      const BooksCompanion(
+        localPdfPath: Value(null),
+        isDownloaded: Value(false),
+      ),
+    );
+  }
+
+  /// Re-links a reimported or re-downloaded local PDF binary back to [bookId].
+  /// Leaves `updatedAt` untouched because local disk state is device-specific.
+  Future<void> markBookDownloaded({
+    required String bookId,
+    required String localPdfPath,
+  }) async {
+    await (update(books)..where((t) => t.id.equals(bookId))).write(
+      BooksCompanion(
+        localPdfPath: Value(localPdfPath),
+        isDownloaded: const Value(true),
+      ),
+    );
+  }
+
+  /// Lists downloaded active books sorted oldest-read first for LRU cache eviction.
+  Future<List<BookWithProgress>> listDownloadedBooksLeastRecentlyRead() async {
+    final query = select(books).join([
+      leftOuterJoin(
+        readingProgresses,
+        readingProgresses.bookId.equalsExp(books.id),
+      ),
+    ])
+      ..where(
+        books.deletedAt.isNull() &
+            books.isDownloaded.equals(true) &
+            books.localPdfPath.isNotNull(),
+      );
+
+    final rows = await query.get();
+    final items = rows
+        .map(
+          (row) => BookWithProgress(
+            book: row.readTable(books),
+            progress: row.readTableOrNull(readingProgresses),
+          ),
+        )
+        .toList();
+
+    items.sort((a, b) {
+      final aLast = a.progress?.lastReadAt ?? a.book.addedAt;
+      final bLast = b.progress?.lastReadAt ?? b.book.addedAt;
+      return aLast.compareTo(bLast);
+    });
+    return items;
   }
 
   ReadingStatus _deriveStatus({

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
 import 'daos/annotations_dao.dart';
+import 'daos/bookmarks_dao.dart';
 import 'daos/books_dao.dart';
 import 'daos/curator_dao.dart';
 import 'daos/focus_dao.dart';
@@ -20,6 +21,7 @@ part 'app_database.g.dart';
     ReadingProgresses,
     Annotations,
     StickyNotes,
+    Bookmarks,
     DocumentChunks,
     BookTags,
     TtsAudioCaches,
@@ -30,6 +32,7 @@ part 'app_database.g.dart';
   daos: [
     BooksDao,
     AnnotationsDao,
+    BookmarksDao,
     SearchDao,
     CuratorDao,
     TtsCacheDao,
@@ -44,7 +47,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -52,6 +55,33 @@ class AppDatabase extends _$AppDatabase {
           await m.createAll();
           await _createIndexesAndFts();
           await _seedDefaults();
+        },
+        onUpgrade: (Migrator m, int from, int to) async {
+          if (from < 2) {
+            await m.addColumn(books, books.seriesName);
+            await m.addColumn(books, books.seriesIndex);
+            await m.addColumn(books, books.isFavorite);
+            await m.addColumn(books, books.isToRead);
+            await m.addColumn(books, books.preferredTtsLanguage);
+            await m.addColumn(books, books.isDownloaded);
+            await m.addColumn(
+              readingProgresses,
+              readingProgresses.lastTtsPage,
+            );
+            await m.addColumn(
+              readingProgresses,
+              readingProgresses.lastTtsSegmentIndex,
+            );
+            await m.createTable(bookmarks);
+            await _createBookmarksIndex();
+            await customStatement('''
+              UPDATE books
+              SET is_downloaded = CASE
+                WHEN local_pdf_path IS NOT NULL AND TRIM(local_pdf_path) != '' THEN 1
+                ELSE 0
+              END;
+            ''');
+          }
         },
         beforeOpen: (OpeningDetails details) async {
           await customStatement('PRAGMA foreign_keys = ON;');
@@ -80,6 +110,8 @@ class AppDatabase extends _$AppDatabase {
       ON sticky_notes(book_id, page_number)
       WHERE deleted_at IS NULL;
     ''');
+
+    await _createBookmarksIndex();
 
     await customStatement('''
       CREATE INDEX IF NOT EXISTS idx_chunks_book
@@ -118,6 +150,14 @@ class AppDatabase extends _$AppDatabase {
         INSERT INTO document_chunks_fts(rowid, content, chapter_title)
         VALUES (new.id, new.content, COALESCE(new.chapter_title, ''));
       END;
+    ''');
+  }
+
+  Future<void> _createBookmarksIndex() async {
+    await customStatement('''
+      CREATE INDEX IF NOT EXISTS idx_bookmarks_book_page
+      ON bookmarks(book_id, page_number)
+      WHERE deleted_at IS NULL;
     ''');
   }
 

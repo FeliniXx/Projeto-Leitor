@@ -1,0 +1,130 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/database/daos/books_dao.dart';
+import '../../features/reader/application/reader_controller.dart';
+import '../../features/reader/domain/reader_pane_state.dart';
+import 'database_providers.dart';
+
+/// Isolated per-pane & per-book [ReaderController] so two PDFs opened side by
+/// side (or the same PDF opened across two scenes/panes) maintain independent
+/// page index, zoom, color profile, and S Pen tools.
+final readerControllerProvider = Provider.autoDispose
+    .family<ReaderController, ReaderPaneKey>((ref, key) {
+  final controller = ReaderController(
+    bookId: key.bookId,
+    initialPage: key.initialPage,
+    initialTotalPages: key.initialTotalPages,
+    booksDao: ref.watch(booksDaoProvider),
+    annotationsDao: ref.watch(annotationsDaoProvider),
+  );
+  ref.onDispose(controller.dispose);
+  return controller;
+});
+
+/// Tracks active book IDs currently open in single or multi-document reader
+/// panes using reference counts so LRU cache eviction never touches an open book.
+class OpenReaderBooksNotifier extends Notifier<Set<String>> {
+  final Map<String, int> _refCounts = {};
+
+  @override
+  Set<String> build() => const <String>{};
+
+  void register(String bookId) {
+    _refCounts[bookId] = (_refCounts[bookId] ?? 0) + 1;
+    state = Set<String>.unmodifiable(_refCounts.keys);
+  }
+
+  void unregister(String bookId) {
+    final current = _refCounts[bookId];
+    if (current == null) return;
+    if (current <= 1) {
+      _refCounts.remove(bookId);
+    } else {
+      _refCounts[bookId] = current - 1;
+    }
+    state = Set<String>.unmodifiable(_refCounts.keys);
+  }
+
+  void setAll(Set<String> bookIds) {
+    _refCounts
+      ..clear()
+      ..addEntries(bookIds.map((id) => MapEntry(id, 1)));
+    state = Set<String>.unmodifiable(bookIds);
+  }
+}
+
+final openReaderBooksProvider =
+    NotifierProvider<OpenReaderBooksNotifier, Set<String>>(
+  OpenReaderBooksNotifier.new,
+);
+
+/// Manages side-by-side split-screen reading sessions on tablets and iPadOS.
+class SplitReaderSessionNotifier extends Notifier<SplitReaderSessionState?> {
+  @override
+  SplitReaderSessionState? build() => null;
+
+  void openPrimary(BookWithProgress book) {
+    final current = state;
+    if (current == null) {
+      state = SplitReaderSessionState(primaryBook: book);
+    } else {
+      state = current.copyWith(primaryBook: book, activePaneId: 'primary');
+    }
+  }
+
+  void openSecondary(BookWithProgress book) {
+    final current = state;
+    if (current == null) {
+      state = SplitReaderSessionState(
+        primaryBook: book,
+        activePaneId: 'primary',
+      );
+      return;
+    }
+    state = current.copyWith(
+      secondaryBook: book,
+      activePaneId: 'secondary',
+    );
+  }
+
+  void closeSecondary() {
+    final current = state;
+    if (current == null) return;
+    state = current.copyWith(
+      clearSecondaryBook: true,
+      activePaneId: 'primary',
+    );
+  }
+
+  void swapPanes() {
+    final current = state;
+    if (current == null || current.secondaryBook == null) return;
+    state = SplitReaderSessionState(
+      primaryBook: current.secondaryBook!,
+      secondaryBook: current.primaryBook,
+      splitRatio: 1.0 - current.splitRatio,
+      activePaneId: current.activePaneId == 'primary' ? 'secondary' : 'primary',
+    );
+  }
+
+  void setSplitRatio(double ratio) {
+    final current = state;
+    if (current == null) return;
+    state = current.copyWith(splitRatio: ratio);
+  }
+
+  void setActivePane(String paneId) {
+    final current = state;
+    if (current == null) return;
+    state = current.copyWith(activePaneId: paneId);
+  }
+
+  void closeAll() {
+    state = null;
+  }
+}
+
+final splitReaderSessionProvider =
+    NotifierProvider<SplitReaderSessionNotifier, SplitReaderSessionState?>(
+  SplitReaderSessionNotifier.new,
+);

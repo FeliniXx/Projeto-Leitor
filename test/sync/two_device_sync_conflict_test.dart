@@ -414,4 +414,90 @@ void main() {
       equals('abcdef123456'),
     );
   });
+
+  test('converges v2 bookmarks, series/favorites/language metadata and TTS sync without overwriting local download state',
+      () async {
+    // Device A marks book favorite, assigns series, sets TTS language, adds bookmark & TTS position.
+    await deviceA.booksDao.updateBookOrganization(
+      bookId: 'book-shared',
+      seriesName: 'Série Fundamentos',
+      seriesIndex: 2,
+      isFavorite: true,
+      isToRead: true,
+      preferredTtsLanguage: 'pt-BR',
+    );
+    await deviceA.bookmarksDao.upsertBookmark(
+      BookmarksCompanion.insert(
+        id: 'bm-A-1',
+        bookId: 'book-shared',
+        pageNumber: 18,
+        label: 'Referência Principal',
+        note: const Value('Usar no capítulo 3'),
+        createdAt: 6000,
+        updatedAt: 6000,
+      ),
+    );
+    await deviceA.booksDao.updateTtsSyncPosition(
+      bookId: 'book-shared',
+      lastTtsPage: 18,
+      lastTtsSegmentIndex: 3,
+    );
+
+    // Device B (offline) adds its own bookmark on page 77 and marks its local copy as downloaded.
+    await deviceB.booksDao.markBookDownloaded(
+      bookId: 'book-shared',
+      localPdfPath: '/vault/phoneB/book-shared.pdf',
+    );
+    await deviceB.bookmarksDao.upsertBookmark(
+      BookmarksCompanion.insert(
+        id: 'bm-B-1',
+        bookId: 'book-shared',
+        pageNumber: 77,
+        label: 'Apêndice',
+        createdAt: 6010,
+        updatedAt: 6010,
+      ),
+    );
+
+    // Both sync cleanly.
+    expect((await syncA.syncNow()).status, SyncStatus.synced);
+    expect((await syncB.syncNow()).status, SyncStatus.synced);
+    expect((await syncA.syncNow()).status, SyncStatus.synced);
+
+    final bookB = (await deviceB.booksDao.findById('book-shared'))!;
+    expect(bookB.seriesName, equals('Série Fundamentos'));
+    expect(bookB.seriesIndex, equals(2));
+    expect(bookB.isFavorite, isTrue);
+    expect(bookB.isToRead, isTrue);
+    expect(bookB.preferredTtsLanguage, equals('pt-BR'));
+    // Device B's local download state was NOT clobbered by Device A.
+    expect(bookB.isDownloaded, isTrue);
+    expect(bookB.localPdfPath, equals('/vault/phoneB/book-shared.pdf'));
+
+    final progressB = await (deviceB.select(deviceB.readingProgresses)
+          ..where((t) => t.bookId.equals('book-shared')))
+        .getSingle();
+    expect(progressB.lastTtsPage, equals(18));
+    expect(progressB.lastTtsSegmentIndex, equals(3));
+
+    final bookmarksA = await deviceA.bookmarksDao.getBookBookmarks('book-shared');
+    final bookmarksB = await deviceB.bookmarksDao.getBookBookmarks('book-shared');
+    expect(
+      bookmarksA.map((b) => b.id).toSet(),
+      equals({'bm-A-1', 'bm-B-1'}),
+    );
+    expect(
+      bookmarksB.map((b) => b.id).toSet(),
+      equals({'bm-A-1', 'bm-B-1'}),
+    );
+
+    // Tombstone soft delete propagates cleanly.
+    await deviceB.bookmarksDao.softDeleteBookmark('bm-A-1');
+    expect((await syncB.syncNow()).status, SyncStatus.synced);
+    expect((await syncA.syncNow()).status, SyncStatus.synced);
+
+    final afterDeleteA =
+        await deviceA.bookmarksDao.getBookBookmarks('book-shared');
+    expect(afterDeleteA.map((b) => b.id), equals(['bm-B-1']));
+  });
 }

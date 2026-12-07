@@ -24,6 +24,7 @@ class ReaderChrome extends ConsumerWidget {
     required this.onStepSpread,
     required this.onOpenToc,
     required this.onResetZoom,
+    this.onClose,
   });
 
   final String bookTitle;
@@ -34,6 +35,7 @@ class ReaderChrome extends ConsumerWidget {
   final ValueChanged<int> onStepSpread;
   final VoidCallback onOpenToc;
   final VoidCallback onResetZoom;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -91,6 +93,7 @@ class ReaderChrome extends ConsumerWidget {
                     controller.toggleDoublePage(isDoublePage),
                 onOpenToc: onOpenToc,
                 onResetZoom: onResetZoom,
+                onClose: onClose,
               ),
               _BottomReaderBar(
                 currentPage: controller.currentPage,
@@ -344,6 +347,7 @@ class _TopReaderBar extends StatelessWidget {
     required this.onToggleDoublePage,
     required this.onOpenToc,
     required this.onResetZoom,
+    this.onClose,
   });
 
   final String title;
@@ -361,6 +365,7 @@ class _TopReaderBar extends StatelessWidget {
   final VoidCallback onToggleDoublePage;
   final VoidCallback onOpenToc;
   final VoidCallback onResetZoom;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -377,8 +382,11 @@ class _TopReaderBar extends StatelessWidget {
             child: Row(
               children: [
                 IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: Icon(Icons.arrow_back, color: foregroundColor),
+                  onPressed: onClose ?? () => Navigator.of(context).pop(),
+                  icon: Icon(
+                    onClose != null ? Icons.close : Icons.arrow_back,
+                    color: foregroundColor,
+                  ),
                 ),
                 Expanded(
                   child: Text(

@@ -12,6 +12,7 @@ part 'sync_dao.g.dart';
     ReadingProgresses,
     Annotations,
     StickyNotes,
+    Bookmarks,
     SyncQueueEntries,
   ],
 )
@@ -82,6 +83,7 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
     final progressIds = <String>{};
     final annotationIds = <String>{};
     final stickyNoteIds = <String>{};
+    final bookmarkIds = <String>{};
 
     for (final entry in entries) {
       switch (entry.entityType) {
@@ -93,6 +95,8 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
           annotationIds.add(entry.entityId);
         case 'sticky_note':
           stickyNoteIds.add(entry.entityId);
+        case 'bookmark':
+          bookmarkIds.add(entry.entityId);
       }
     }
 
@@ -112,6 +116,10 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
         ? const <StickyNote>[]
         : await (select(stickyNotes)..where((t) => t.id.isIn(stickyNoteIds)))
             .get();
+    final bookmarkRows = bookmarkIds.isEmpty
+        ? const <Bookmark>[]
+        : await (select(bookmarks)..where((t) => t.id.isIn(bookmarkIds)))
+            .get();
 
     return SyncDeltaBundle(
       deviceId: deviceId,
@@ -129,6 +137,11 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
               aiSummary: b.aiSummary,
               cloudProvider: b.cloudProvider,
               cloudFileId: b.cloudFileId,
+              seriesName: b.seriesName,
+              seriesIndex: b.seriesIndex,
+              isFavorite: b.isFavorite,
+              isToRead: b.isToRead,
+              preferredTtsLanguage: b.preferredTtsLanguage,
               addedAt: b.addedAt,
               updatedAt: b.updatedAt,
               deletedAt: b.deletedAt,
@@ -142,6 +155,8 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
               currentPage: p.currentPage,
               furthestPage: p.furthestPage,
               totalReadingSeconds: p.totalReadingSeconds,
+              lastTtsPage: p.lastTtsPage,
+              lastTtsSegmentIndex: p.lastTtsSegmentIndex,
               lastReadAt: p.lastReadAt,
               updatedAt: p.updatedAt,
             ),
@@ -186,6 +201,20 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
             ),
           )
           .toList(growable: false),
+      bookmarks: bookmarkRows
+          .map(
+            (bm) => SyncBookmarkDto(
+              id: bm.id,
+              bookId: bm.bookId,
+              pageNumber: bm.pageNumber,
+              label: bm.label,
+              note: bm.note,
+              createdAt: bm.createdAt,
+              updatedAt: bm.updatedAt,
+              deletedAt: bm.deletedAt,
+            ),
+          )
+          .toList(growable: false),
     );
   }
 
@@ -200,6 +229,7 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
     var progressesMerged = 0;
     var annotationsMerged = 0;
     var stickyNotesMerged = 0;
+    var bookmarksMerged = 0;
 
     await transaction(() async {
       // 1. Books (LWW + active fileHash deduplication)
@@ -234,6 +264,12 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
               aiSummary: Value(remote.aiSummary),
               cloudProvider: Value(remote.cloudProvider),
               cloudFileId: Value(remote.cloudFileId),
+              seriesName: Value(remote.seriesName),
+              seriesIndex: Value(remote.seriesIndex),
+              isFavorite: Value(remote.isFavorite),
+              isToRead: Value(remote.isToRead),
+              preferredTtsLanguage: Value(remote.preferredTtsLanguage),
+              isDownloaded: const Value(false),
               addedAt: remote.addedAt,
               updatedAt: remote.updatedAt,
               deletedAt: Value(remote.deletedAt),
@@ -251,6 +287,11 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
               aiSummary: Value(remote.aiSummary),
               cloudProvider: Value(remote.cloudProvider),
               cloudFileId: Value(remote.cloudFileId),
+              seriesName: Value(remote.seriesName),
+              seriesIndex: Value(remote.seriesIndex),
+              isFavorite: Value(remote.isFavorite),
+              isToRead: Value(remote.isToRead),
+              preferredTtsLanguage: Value(remote.preferredTtsLanguage),
               updatedAt: Value(remote.updatedAt),
               deletedAt: Value(remote.deletedAt),
             ),
@@ -259,7 +300,7 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
         }
       }
 
-      // 2. Reading progress (max furthestPage & totalReadingSeconds + newest lastReadAt currentPage)
+      // 2. Reading progress (max furthestPage & totalReadingSeconds + newest lastReadAt currentPage + TTS sync)
       for (final remote in bundle.progresses) {
         final bookExists = await (select(books)
               ..where((t) => t.id.equals(remote.bookId)))
@@ -277,6 +318,8 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
               currentPage: Value(remote.currentPage),
               furthestPage: Value(remote.furthestPage),
               totalReadingSeconds: Value(remote.totalReadingSeconds),
+              lastTtsPage: Value(remote.lastTtsPage),
+              lastTtsSegmentIndex: Value(remote.lastTtsSegmentIndex),
               lastReadAt: remote.lastReadAt,
               updatedAt: remote.updatedAt,
             ),
@@ -295,6 +338,15 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
               remoteIsMoreRecent ? remote.currentPage : local.currentPage;
           final mergedLastRead =
               remoteIsMoreRecent ? remote.lastReadAt : local.lastReadAt;
+          final remoteHasNewerUpdate = remote.updatedAt >= local.updatedAt;
+          final mergedTtsPage = (remote.lastTtsPage != null &&
+                  (local.lastTtsPage == null || remoteHasNewerUpdate))
+              ? remote.lastTtsPage
+              : local.lastTtsPage;
+          final mergedTtsSegment = (remote.lastTtsSegmentIndex != null &&
+                  (local.lastTtsSegmentIndex == null || remoteHasNewerUpdate))
+              ? remote.lastTtsSegmentIndex
+              : local.lastTtsSegmentIndex;
           final mergedUpdated = remote.updatedAt > local.updatedAt
               ? remote.updatedAt
               : local.updatedAt;
@@ -302,7 +354,9 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
           if (mergedFurthest != local.furthestPage ||
               mergedSeconds != local.totalReadingSeconds ||
               mergedCurrent != local.currentPage ||
-              mergedLastRead != local.lastReadAt) {
+              mergedLastRead != local.lastReadAt ||
+              mergedTtsPage != local.lastTtsPage ||
+              mergedTtsSegment != local.lastTtsSegmentIndex) {
             await (update(readingProgresses)
                   ..where((t) => t.bookId.equals(remote.bookId)))
                 .write(
@@ -310,6 +364,8 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
                 currentPage: Value(mergedCurrent),
                 furthestPage: Value(mergedFurthest),
                 totalReadingSeconds: Value(mergedSeconds),
+                lastTtsPage: Value(mergedTtsPage),
+                lastTtsSegmentIndex: Value(mergedTtsSegment),
                 lastReadAt: Value(mergedLastRead),
                 updatedAt: Value(mergedUpdated),
               ),
@@ -422,6 +478,48 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
           stickyNotesMerged++;
         }
       }
+
+      // 5. Bookmarks (per-UUID LWW + tombstone)
+      for (final remote in bundle.bookmarks) {
+        final bookExists = await (select(books)
+              ..where((t) => t.id.equals(remote.bookId)))
+            .getSingleOrNull();
+        if (bookExists == null) continue;
+
+        final local = await (select(bookmarks)
+              ..where((t) => t.id.equals(remote.id)))
+            .getSingleOrNull();
+
+        if (local == null) {
+          await into(bookmarks).insert(
+            BookmarksCompanion.insert(
+              id: remote.id,
+              bookId: remote.bookId,
+              pageNumber: remote.pageNumber,
+              label: remote.label,
+              note: Value(remote.note),
+              createdAt: remote.createdAt,
+              updatedAt: remote.updatedAt,
+              deletedAt: Value(remote.deletedAt),
+            ),
+          );
+          bookmarksMerged++;
+        } else if (remote.updatedAt > local.updatedAt ||
+            (remote.updatedAt == local.updatedAt &&
+                remote.deletedAt != null &&
+                local.deletedAt == null)) {
+          await (update(bookmarks)..where((t) => t.id.equals(remote.id))).write(
+            BookmarksCompanion(
+              pageNumber: Value(remote.pageNumber),
+              label: Value(remote.label),
+              note: Value(remote.note),
+              updatedAt: Value(remote.updatedAt),
+              deletedAt: Value(remote.deletedAt),
+            ),
+          );
+          bookmarksMerged++;
+        }
+      }
     });
 
     return SyncMergeReport(
@@ -429,6 +527,7 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
       progressesMerged: progressesMerged,
       annotationsMerged: annotationsMerged,
       stickyNotesMerged: stickyNotesMerged,
+      bookmarksMerged: bookmarksMerged,
     );
   }
 }

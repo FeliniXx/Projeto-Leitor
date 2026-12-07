@@ -17,10 +17,15 @@ class ImportBookResult {
   const ImportBookResult({
     required this.bookId,
     required this.wasDuplicate,
+    this.wasReconnected = false,
   });
 
   final String bookId;
   final bool wasDuplicate;
+
+  /// `true` when an offloaded/cloud book record matching `fileHash` was linked
+  /// back to a freshly stored local PDF while preserving progress & notes.
+  final bool wasReconnected;
 }
 
 /// Orchestrates deduplication, vault storage, cover extraction, and persistence.
@@ -70,13 +75,51 @@ class ImportBookService {
     }
   }
 
+  /// Removes the local PDF binary for [bookId] while preserving cover image,
+  /// reading progress, bookmarks, S Pen annotations, sticky notes, tags, and
+  /// `fileHash` so reimporting or re-downloading restores everything cleanly.
+  Future<int> offloadLocalPdf(String bookId) async {
+    final book = await _booksDao.findById(bookId);
+    if (book == null || (!book.isDownloaded && book.localPdfPath == null)) {
+      return 0;
+    }
+    var freedBytes = 0;
+    if (book.localPdfPath != null) {
+      freedBytes = await _fileVault.deletePdfByPath(book.localPdfPath!);
+    } else {
+      freedBytes = await _fileVault.deletePdfByHash(book.fileHash);
+    }
+    await _booksDao.markBookOffloaded(bookId);
+    return freedBytes;
+  }
+
   Future<ImportBookResult> _importWithHash({
     required File sourceFile,
     required String fileHash,
   }) async {
     final existing = await _booksDao.findActiveByHash(fileHash);
     if (existing != null) {
-      return ImportBookResult(bookId: existing.id, wasDuplicate: true);
+      final hasLocalBinary = existing.isDownloaded &&
+          existing.localPdfPath != null &&
+          await File(existing.localPdfPath!).exists();
+      if (hasLocalBinary) {
+        return ImportBookResult(bookId: existing.id, wasDuplicate: true);
+      }
+
+      // Offloaded or missing binary: store PDF back by hash and reconnect metadata.
+      final reconnectedPath = await _fileVault.storePdf(
+        sourceFile: sourceFile,
+        fileHash: fileHash,
+      );
+      await _booksDao.markBookDownloaded(
+        bookId: existing.id,
+        localPdfPath: reconnectedPath,
+      );
+      return ImportBookResult(
+        bookId: existing.id,
+        wasDuplicate: false,
+        wasReconnected: true,
+      );
     }
 
     final storedPdfPath = await _fileVault.storePdf(
@@ -114,6 +157,7 @@ class ImportBookService {
         readingStatus: Value(ReadingStatus.unread.storageValue),
         indexingStatus: Value(IndexingStatus.pending.storageValue),
         cloudProvider: const Value('local'),
+        isDownloaded: const Value(true),
         addedAt: now,
         updatedAt: now,
       ),

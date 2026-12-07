@@ -91,4 +91,48 @@ class FileVault {
 
   /// Returns the target directory for offline TTS audio cache files.
   Future<Directory> getTtsCacheDirectory() => _ensureSubdir('tts_cache');
+
+  /// Deletes a locally stored PDF file at [path] without touching covers or DB
+  /// metadata, returning freed bytes (`0` if the file did not exist).
+  Future<int> deletePdfByPath(String path) async {
+    final trimmed = path.trim();
+    if (trimmed.isEmpty) return 0;
+    final file = File(trimmed);
+    if (!await file.exists()) return 0;
+    final size = await file.length();
+    await file.delete();
+    return size;
+  }
+
+  /// Deletes the vaulted PDF identified by [fileHash] while keeping its cover.
+  Future<int> deletePdfByHash(String fileHash) async {
+    final safeHash = assertSafeFileKey(fileHash);
+    final booksDir = await _ensureSubdir('books');
+    return deletePdfByPath(p.join(booksDir.path, '$safeHash.pdf'));
+  }
+
+  /// Returns the disk size of [path] in bytes, or `0` if absent.
+  Future<int> getFileSizeBytes(String? path) async {
+    if (path == null || path.trim().isEmpty) return 0;
+    final file = File(path);
+    if (!await file.exists()) return 0;
+    return file.length();
+  }
+
+  /// Sums total disk bytes occupied by files in the `books/` vault directory.
+  Future<int> totalBooksDiskBytes() => _sumSubdirBytes('books');
+
+  /// Sums total disk bytes occupied by files in `tts_cache/`.
+  Future<int> totalTtsCacheDiskBytes() => _sumSubdirBytes('tts_cache');
+
+  Future<int> _sumSubdirBytes(String subdirName) async {
+    final dir = await _ensureSubdir(subdirName);
+    var total = 0;
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is File) {
+        total += await entity.length();
+      }
+    }
+    return total;
+  }
 }

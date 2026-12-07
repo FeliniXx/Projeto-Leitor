@@ -12,21 +12,29 @@ import '../../annotations/data/pdfrx_text_line_adapter.dart';
 import '../../annotations/domain/text_line_index.dart';
 import '../../tts_audio/data/pdfrx_tts_content_loader.dart';
 import '../application/reader_controller.dart';
+import '../domain/reader_pane_state.dart';
 import 'widgets/pdf_viewport_layer.dart';
 import 'widgets/reader_chrome.dart';
 import 'widgets/toc_bottom_sheet.dart';
 
 /// Physical-book PDF reader coordinating [ReaderController], [PdfViewportLayer],
-/// and [ReaderChrome] without rebuilding PDF pages during active S Pen strokes.
+/// and [ReaderChrome]. Supports standalone full-screen mode or multi-document
+/// [embedded] split-screen mode with isolated per-pane Riverpod state.
 class BookReaderScreen extends ConsumerStatefulWidget {
   const BookReaderScreen({
     super.key,
     required this.item,
     this.initialPage,
+    this.paneId = 'primary',
+    this.embedded = false,
+    this.onClosePane,
   });
 
   final BookWithProgress item;
   final int? initialPage;
+  final String paneId;
+  final bool embedded;
+  final VoidCallback? onClosePane;
 
   @override
   ConsumerState<BookReaderScreen> createState() => _BookReaderScreenState();
@@ -36,7 +44,10 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   final TransformationController _zoomController = TransformationController();
   final Map<int, Future<TextLineIndex>> _lineIndexCache = {};
 
+  late final ReaderPaneKey _paneKey;
+  late final ProviderSubscription<ReaderController> _controllerSub;
   late final ReaderController _controller;
+  late final OpenReaderBooksNotifier _openBooksNotifier;
   PdfDocument? _cachedDocument;
   PageController? _pageController;
   bool? _lastIsDoublePage;
@@ -44,12 +55,22 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   @override
   void initState() {
     super.initState();
-    _controller = ReaderController(
+    _paneKey = ReaderPaneKey(
+      paneId: widget.paneId,
       bookId: widget.item.book.id,
       initialPage: widget.initialPage ?? widget.item.progress?.currentPage ?? 1,
       initialTotalPages: widget.item.book.pageCount,
-      booksDao: ref.read(booksDaoProvider),
-      annotationsDao: ref.read(annotationsDaoProvider),
+    );
+    _controllerSub = ref.listenManual<ReaderController>(
+      readerControllerProvider(_paneKey),
+      (_, __) {},
+    );
+    _controller = _controllerSub.read();
+    _openBooksNotifier = ref.read(openReaderBooksProvider.notifier);
+    unawaited(
+      Future<void>.microtask(
+        () => _openBooksNotifier.register(widget.item.book.id),
+      ),
     );
     _zoomController.addListener(_onZoomChanged);
   }
@@ -59,7 +80,9 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     _zoomController.removeListener(_onZoomChanged);
     _pageController?.dispose();
     _zoomController.dispose();
-    _controller.dispose();
+    final bookId = widget.item.book.id;
+    unawaited(Future<void>.microtask(() => _openBooksNotifier.unregister(bookId)));
+    _controllerSub.close();
     super.dispose();
   }
 
@@ -157,12 +180,19 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     final pdfPath = widget.item.book.localPdfPath;
 
     if (pdfPath == null || !File(pdfPath).existsSync()) {
+      final missingBody = Center(
+        child: Text(
+          widget.item.book.isDownloaded
+              ? 'Arquivo PDF local não encontrado no dispositivo.'
+              : 'PDF descarregado para economizar espaço. Reimporte ou baixe novamente para ler.',
+          textAlign: TextAlign.center,
+        ),
+      );
+      if (widget.embedded) return missingBody;
       return Scaffold(
         backgroundColor: AppPalettes.backgroundFor(_controller.colorProfile),
         appBar: AppBar(title: Text(widget.item.book.title)),
-        body: const Center(
-          child: Text('Arquivo PDF local não encontrado no dispositivo.'),
-        ),
+        body: missingBody,
       );
     }
 
@@ -217,6 +247,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                       onResetZoom: () {
                         _zoomController.value = Matrix4.identity();
                       },
+                      onClose: widget.onClosePane,
                     ),
                   ],
                 );
@@ -231,10 +262,11 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       valueListenable: _controller.colorProfileNotifier,
       child: layoutBody,
       builder: (context, profile, child) {
-        return Scaffold(
-          backgroundColor: AppPalettes.backgroundFor(profile),
-          body: child,
-        );
+        final bg = AppPalettes.backgroundFor(profile);
+        if (widget.embedded) {
+          return ColoredBox(color: bg, child: child);
+        }
+        return Scaffold(backgroundColor: bg, body: child);
       },
     );
   }

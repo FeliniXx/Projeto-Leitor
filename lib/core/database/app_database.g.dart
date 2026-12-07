@@ -89,6 +89,54 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
   late final GeneratedColumn<String> cloudFileId = GeneratedColumn<String>(
       'cloud_file_id', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _seriesNameMeta =
+      const VerificationMeta('seriesName');
+  @override
+  late final GeneratedColumn<String> seriesName = GeneratedColumn<String>(
+      'series_name', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _seriesIndexMeta =
+      const VerificationMeta('seriesIndex');
+  @override
+  late final GeneratedColumn<int> seriesIndex = GeneratedColumn<int>(
+      'series_index', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _isFavoriteMeta =
+      const VerificationMeta('isFavorite');
+  @override
+  late final GeneratedColumn<bool> isFavorite = GeneratedColumn<bool>(
+      'is_favorite', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_favorite" IN (0, 1))'),
+      defaultValue: const Constant(false));
+  static const VerificationMeta _isToReadMeta =
+      const VerificationMeta('isToRead');
+  @override
+  late final GeneratedColumn<bool> isToRead = GeneratedColumn<bool>(
+      'is_to_read', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('CHECK ("is_to_read" IN (0, 1))'),
+      defaultValue: const Constant(false));
+  static const VerificationMeta _preferredTtsLanguageMeta =
+      const VerificationMeta('preferredTtsLanguage');
+  @override
+  late final GeneratedColumn<String> preferredTtsLanguage =
+      GeneratedColumn<String>('preferred_tts_language', aliasedName, true,
+          type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _isDownloadedMeta =
+      const VerificationMeta('isDownloaded');
+  @override
+  late final GeneratedColumn<bool> isDownloaded = GeneratedColumn<bool>(
+      'is_downloaded', aliasedName, false,
+      type: DriftSqlType.bool,
+      requiredDuringInsert: false,
+      defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("is_downloaded" IN (0, 1))'),
+      defaultValue: const Constant(true));
   static const VerificationMeta _addedAtMeta =
       const VerificationMeta('addedAt');
   @override
@@ -122,6 +170,12 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
         indexingStatus,
         cloudProvider,
         cloudFileId,
+        seriesName,
+        seriesIndex,
+        isFavorite,
+        isToRead,
+        preferredTtsLanguage,
+        isDownloaded,
         addedAt,
         updatedAt,
         deletedAt
@@ -209,6 +263,40 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
           cloudFileId.isAcceptableOrUnknown(
               data['cloud_file_id']!, _cloudFileIdMeta));
     }
+    if (data.containsKey('series_name')) {
+      context.handle(
+          _seriesNameMeta,
+          seriesName.isAcceptableOrUnknown(
+              data['series_name']!, _seriesNameMeta));
+    }
+    if (data.containsKey('series_index')) {
+      context.handle(
+          _seriesIndexMeta,
+          seriesIndex.isAcceptableOrUnknown(
+              data['series_index']!, _seriesIndexMeta));
+    }
+    if (data.containsKey('is_favorite')) {
+      context.handle(
+          _isFavoriteMeta,
+          isFavorite.isAcceptableOrUnknown(
+              data['is_favorite']!, _isFavoriteMeta));
+    }
+    if (data.containsKey('is_to_read')) {
+      context.handle(_isToReadMeta,
+          isToRead.isAcceptableOrUnknown(data['is_to_read']!, _isToReadMeta));
+    }
+    if (data.containsKey('preferred_tts_language')) {
+      context.handle(
+          _preferredTtsLanguageMeta,
+          preferredTtsLanguage.isAcceptableOrUnknown(
+              data['preferred_tts_language']!, _preferredTtsLanguageMeta));
+    }
+    if (data.containsKey('is_downloaded')) {
+      context.handle(
+          _isDownloadedMeta,
+          isDownloaded.isAcceptableOrUnknown(
+              data['is_downloaded']!, _isDownloadedMeta));
+    }
     if (data.containsKey('added_at')) {
       context.handle(_addedAtMeta,
           addedAt.isAcceptableOrUnknown(data['added_at']!, _addedAtMeta));
@@ -260,6 +348,19 @@ class $BooksTable extends Books with TableInfo<$BooksTable, Book> {
           .read(DriftSqlType.string, data['${effectivePrefix}cloud_provider']),
       cloudFileId: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}cloud_file_id']),
+      seriesName: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}series_name']),
+      seriesIndex: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}series_index']),
+      isFavorite: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_favorite'])!,
+      isToRead: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_to_read'])!,
+      preferredTtsLanguage: attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}preferred_tts_language']),
+      isDownloaded: attachedDatabase.typeMapping
+          .read(DriftSqlType.bool, data['${effectivePrefix}is_downloaded'])!,
       addedAt: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}added_at'])!,
       updatedAt: attachedDatabase.typeMapping
@@ -289,6 +390,12 @@ class Book extends DataClass implements Insertable<Book> {
   final String indexingStatus;
   final String? cloudProvider;
   final String? cloudFileId;
+  final String? seriesName;
+  final int? seriesIndex;
+  final bool isFavorite;
+  final bool isToRead;
+  final String? preferredTtsLanguage;
+  final bool isDownloaded;
   final int addedAt;
   final int updatedAt;
   final int? deletedAt;
@@ -306,6 +413,12 @@ class Book extends DataClass implements Insertable<Book> {
       required this.indexingStatus,
       this.cloudProvider,
       this.cloudFileId,
+      this.seriesName,
+      this.seriesIndex,
+      required this.isFavorite,
+      required this.isToRead,
+      this.preferredTtsLanguage,
+      required this.isDownloaded,
       required this.addedAt,
       required this.updatedAt,
       this.deletedAt});
@@ -337,6 +450,18 @@ class Book extends DataClass implements Insertable<Book> {
     if (!nullToAbsent || cloudFileId != null) {
       map['cloud_file_id'] = Variable<String>(cloudFileId);
     }
+    if (!nullToAbsent || seriesName != null) {
+      map['series_name'] = Variable<String>(seriesName);
+    }
+    if (!nullToAbsent || seriesIndex != null) {
+      map['series_index'] = Variable<int>(seriesIndex);
+    }
+    map['is_favorite'] = Variable<bool>(isFavorite);
+    map['is_to_read'] = Variable<bool>(isToRead);
+    if (!nullToAbsent || preferredTtsLanguage != null) {
+      map['preferred_tts_language'] = Variable<String>(preferredTtsLanguage);
+    }
+    map['is_downloaded'] = Variable<bool>(isDownloaded);
     map['added_at'] = Variable<int>(addedAt);
     map['updated_at'] = Variable<int>(updatedAt);
     if (!nullToAbsent || deletedAt != null) {
@@ -371,6 +496,18 @@ class Book extends DataClass implements Insertable<Book> {
       cloudFileId: cloudFileId == null && nullToAbsent
           ? const Value.absent()
           : Value(cloudFileId),
+      seriesName: seriesName == null && nullToAbsent
+          ? const Value.absent()
+          : Value(seriesName),
+      seriesIndex: seriesIndex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(seriesIndex),
+      isFavorite: Value(isFavorite),
+      isToRead: Value(isToRead),
+      preferredTtsLanguage: preferredTtsLanguage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(preferredTtsLanguage),
+      isDownloaded: Value(isDownloaded),
       addedAt: Value(addedAt),
       updatedAt: Value(updatedAt),
       deletedAt: deletedAt == null && nullToAbsent
@@ -396,6 +533,13 @@ class Book extends DataClass implements Insertable<Book> {
       indexingStatus: serializer.fromJson<String>(json['indexingStatus']),
       cloudProvider: serializer.fromJson<String?>(json['cloudProvider']),
       cloudFileId: serializer.fromJson<String?>(json['cloudFileId']),
+      seriesName: serializer.fromJson<String?>(json['seriesName']),
+      seriesIndex: serializer.fromJson<int?>(json['seriesIndex']),
+      isFavorite: serializer.fromJson<bool>(json['isFavorite']),
+      isToRead: serializer.fromJson<bool>(json['isToRead']),
+      preferredTtsLanguage:
+          serializer.fromJson<String?>(json['preferredTtsLanguage']),
+      isDownloaded: serializer.fromJson<bool>(json['isDownloaded']),
       addedAt: serializer.fromJson<int>(json['addedAt']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
       deletedAt: serializer.fromJson<int?>(json['deletedAt']),
@@ -418,6 +562,12 @@ class Book extends DataClass implements Insertable<Book> {
       'indexingStatus': serializer.toJson<String>(indexingStatus),
       'cloudProvider': serializer.toJson<String?>(cloudProvider),
       'cloudFileId': serializer.toJson<String?>(cloudFileId),
+      'seriesName': serializer.toJson<String?>(seriesName),
+      'seriesIndex': serializer.toJson<int?>(seriesIndex),
+      'isFavorite': serializer.toJson<bool>(isFavorite),
+      'isToRead': serializer.toJson<bool>(isToRead),
+      'preferredTtsLanguage': serializer.toJson<String?>(preferredTtsLanguage),
+      'isDownloaded': serializer.toJson<bool>(isDownloaded),
       'addedAt': serializer.toJson<int>(addedAt),
       'updatedAt': serializer.toJson<int>(updatedAt),
       'deletedAt': serializer.toJson<int?>(deletedAt),
@@ -438,6 +588,12 @@ class Book extends DataClass implements Insertable<Book> {
           String? indexingStatus,
           Value<String?> cloudProvider = const Value.absent(),
           Value<String?> cloudFileId = const Value.absent(),
+          Value<String?> seriesName = const Value.absent(),
+          Value<int?> seriesIndex = const Value.absent(),
+          bool? isFavorite,
+          bool? isToRead,
+          Value<String?> preferredTtsLanguage = const Value.absent(),
+          bool? isDownloaded,
           int? addedAt,
           int? updatedAt,
           Value<int?> deletedAt = const Value.absent()}) =>
@@ -458,6 +614,14 @@ class Book extends DataClass implements Insertable<Book> {
         cloudProvider:
             cloudProvider.present ? cloudProvider.value : this.cloudProvider,
         cloudFileId: cloudFileId.present ? cloudFileId.value : this.cloudFileId,
+        seriesName: seriesName.present ? seriesName.value : this.seriesName,
+        seriesIndex: seriesIndex.present ? seriesIndex.value : this.seriesIndex,
+        isFavorite: isFavorite ?? this.isFavorite,
+        isToRead: isToRead ?? this.isToRead,
+        preferredTtsLanguage: preferredTtsLanguage.present
+            ? preferredTtsLanguage.value
+            : this.preferredTtsLanguage,
+        isDownloaded: isDownloaded ?? this.isDownloaded,
         addedAt: addedAt ?? this.addedAt,
         updatedAt: updatedAt ?? this.updatedAt,
         deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
@@ -490,6 +654,19 @@ class Book extends DataClass implements Insertable<Book> {
           : this.cloudProvider,
       cloudFileId:
           data.cloudFileId.present ? data.cloudFileId.value : this.cloudFileId,
+      seriesName:
+          data.seriesName.present ? data.seriesName.value : this.seriesName,
+      seriesIndex:
+          data.seriesIndex.present ? data.seriesIndex.value : this.seriesIndex,
+      isFavorite:
+          data.isFavorite.present ? data.isFavorite.value : this.isFavorite,
+      isToRead: data.isToRead.present ? data.isToRead.value : this.isToRead,
+      preferredTtsLanguage: data.preferredTtsLanguage.present
+          ? data.preferredTtsLanguage.value
+          : this.preferredTtsLanguage,
+      isDownloaded: data.isDownloaded.present
+          ? data.isDownloaded.value
+          : this.isDownloaded,
       addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
@@ -512,6 +689,12 @@ class Book extends DataClass implements Insertable<Book> {
           ..write('indexingStatus: $indexingStatus, ')
           ..write('cloudProvider: $cloudProvider, ')
           ..write('cloudFileId: $cloudFileId, ')
+          ..write('seriesName: $seriesName, ')
+          ..write('seriesIndex: $seriesIndex, ')
+          ..write('isFavorite: $isFavorite, ')
+          ..write('isToRead: $isToRead, ')
+          ..write('preferredTtsLanguage: $preferredTtsLanguage, ')
+          ..write('isDownloaded: $isDownloaded, ')
           ..write('addedAt: $addedAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt')
@@ -520,23 +703,30 @@ class Book extends DataClass implements Insertable<Book> {
   }
 
   @override
-  int get hashCode => Object.hash(
-      id,
-      title,
-      author,
-      fileHash,
-      localPdfPath,
-      coverImagePath,
-      spineColorHex,
-      pageCount,
-      readingStatus,
-      aiSummary,
-      indexingStatus,
-      cloudProvider,
-      cloudFileId,
-      addedAt,
-      updatedAt,
-      deletedAt);
+  int get hashCode => Object.hashAll([
+        id,
+        title,
+        author,
+        fileHash,
+        localPdfPath,
+        coverImagePath,
+        spineColorHex,
+        pageCount,
+        readingStatus,
+        aiSummary,
+        indexingStatus,
+        cloudProvider,
+        cloudFileId,
+        seriesName,
+        seriesIndex,
+        isFavorite,
+        isToRead,
+        preferredTtsLanguage,
+        isDownloaded,
+        addedAt,
+        updatedAt,
+        deletedAt
+      ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -554,6 +744,12 @@ class Book extends DataClass implements Insertable<Book> {
           other.indexingStatus == this.indexingStatus &&
           other.cloudProvider == this.cloudProvider &&
           other.cloudFileId == this.cloudFileId &&
+          other.seriesName == this.seriesName &&
+          other.seriesIndex == this.seriesIndex &&
+          other.isFavorite == this.isFavorite &&
+          other.isToRead == this.isToRead &&
+          other.preferredTtsLanguage == this.preferredTtsLanguage &&
+          other.isDownloaded == this.isDownloaded &&
           other.addedAt == this.addedAt &&
           other.updatedAt == this.updatedAt &&
           other.deletedAt == this.deletedAt);
@@ -573,6 +769,12 @@ class BooksCompanion extends UpdateCompanion<Book> {
   final Value<String> indexingStatus;
   final Value<String?> cloudProvider;
   final Value<String?> cloudFileId;
+  final Value<String?> seriesName;
+  final Value<int?> seriesIndex;
+  final Value<bool> isFavorite;
+  final Value<bool> isToRead;
+  final Value<String?> preferredTtsLanguage;
+  final Value<bool> isDownloaded;
   final Value<int> addedAt;
   final Value<int> updatedAt;
   final Value<int?> deletedAt;
@@ -591,6 +793,12 @@ class BooksCompanion extends UpdateCompanion<Book> {
     this.indexingStatus = const Value.absent(),
     this.cloudProvider = const Value.absent(),
     this.cloudFileId = const Value.absent(),
+    this.seriesName = const Value.absent(),
+    this.seriesIndex = const Value.absent(),
+    this.isFavorite = const Value.absent(),
+    this.isToRead = const Value.absent(),
+    this.preferredTtsLanguage = const Value.absent(),
+    this.isDownloaded = const Value.absent(),
     this.addedAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.deletedAt = const Value.absent(),
@@ -610,6 +818,12 @@ class BooksCompanion extends UpdateCompanion<Book> {
     this.indexingStatus = const Value.absent(),
     this.cloudProvider = const Value.absent(),
     this.cloudFileId = const Value.absent(),
+    this.seriesName = const Value.absent(),
+    this.seriesIndex = const Value.absent(),
+    this.isFavorite = const Value.absent(),
+    this.isToRead = const Value.absent(),
+    this.preferredTtsLanguage = const Value.absent(),
+    this.isDownloaded = const Value.absent(),
     required int addedAt,
     required int updatedAt,
     this.deletedAt = const Value.absent(),
@@ -634,6 +848,12 @@ class BooksCompanion extends UpdateCompanion<Book> {
     Expression<String>? indexingStatus,
     Expression<String>? cloudProvider,
     Expression<String>? cloudFileId,
+    Expression<String>? seriesName,
+    Expression<int>? seriesIndex,
+    Expression<bool>? isFavorite,
+    Expression<bool>? isToRead,
+    Expression<String>? preferredTtsLanguage,
+    Expression<bool>? isDownloaded,
     Expression<int>? addedAt,
     Expression<int>? updatedAt,
     Expression<int>? deletedAt,
@@ -653,6 +873,13 @@ class BooksCompanion extends UpdateCompanion<Book> {
       if (indexingStatus != null) 'indexing_status': indexingStatus,
       if (cloudProvider != null) 'cloud_provider': cloudProvider,
       if (cloudFileId != null) 'cloud_file_id': cloudFileId,
+      if (seriesName != null) 'series_name': seriesName,
+      if (seriesIndex != null) 'series_index': seriesIndex,
+      if (isFavorite != null) 'is_favorite': isFavorite,
+      if (isToRead != null) 'is_to_read': isToRead,
+      if (preferredTtsLanguage != null)
+        'preferred_tts_language': preferredTtsLanguage,
+      if (isDownloaded != null) 'is_downloaded': isDownloaded,
       if (addedAt != null) 'added_at': addedAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (deletedAt != null) 'deleted_at': deletedAt,
@@ -674,6 +901,12 @@ class BooksCompanion extends UpdateCompanion<Book> {
       Value<String>? indexingStatus,
       Value<String?>? cloudProvider,
       Value<String?>? cloudFileId,
+      Value<String?>? seriesName,
+      Value<int?>? seriesIndex,
+      Value<bool>? isFavorite,
+      Value<bool>? isToRead,
+      Value<String?>? preferredTtsLanguage,
+      Value<bool>? isDownloaded,
       Value<int>? addedAt,
       Value<int>? updatedAt,
       Value<int?>? deletedAt,
@@ -692,6 +925,12 @@ class BooksCompanion extends UpdateCompanion<Book> {
       indexingStatus: indexingStatus ?? this.indexingStatus,
       cloudProvider: cloudProvider ?? this.cloudProvider,
       cloudFileId: cloudFileId ?? this.cloudFileId,
+      seriesName: seriesName ?? this.seriesName,
+      seriesIndex: seriesIndex ?? this.seriesIndex,
+      isFavorite: isFavorite ?? this.isFavorite,
+      isToRead: isToRead ?? this.isToRead,
+      preferredTtsLanguage: preferredTtsLanguage ?? this.preferredTtsLanguage,
+      isDownloaded: isDownloaded ?? this.isDownloaded,
       addedAt: addedAt ?? this.addedAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: deletedAt ?? this.deletedAt,
@@ -741,6 +980,25 @@ class BooksCompanion extends UpdateCompanion<Book> {
     if (cloudFileId.present) {
       map['cloud_file_id'] = Variable<String>(cloudFileId.value);
     }
+    if (seriesName.present) {
+      map['series_name'] = Variable<String>(seriesName.value);
+    }
+    if (seriesIndex.present) {
+      map['series_index'] = Variable<int>(seriesIndex.value);
+    }
+    if (isFavorite.present) {
+      map['is_favorite'] = Variable<bool>(isFavorite.value);
+    }
+    if (isToRead.present) {
+      map['is_to_read'] = Variable<bool>(isToRead.value);
+    }
+    if (preferredTtsLanguage.present) {
+      map['preferred_tts_language'] =
+          Variable<String>(preferredTtsLanguage.value);
+    }
+    if (isDownloaded.present) {
+      map['is_downloaded'] = Variable<bool>(isDownloaded.value);
+    }
     if (addedAt.present) {
       map['added_at'] = Variable<int>(addedAt.value);
     }
@@ -772,6 +1030,12 @@ class BooksCompanion extends UpdateCompanion<Book> {
           ..write('indexingStatus: $indexingStatus, ')
           ..write('cloudProvider: $cloudProvider, ')
           ..write('cloudFileId: $cloudFileId, ')
+          ..write('seriesName: $seriesName, ')
+          ..write('seriesIndex: $seriesIndex, ')
+          ..write('isFavorite: $isFavorite, ')
+          ..write('isToRead: $isToRead, ')
+          ..write('preferredTtsLanguage: $preferredTtsLanguage, ')
+          ..write('isDownloaded: $isDownloaded, ')
           ..write('addedAt: $addedAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
@@ -1393,6 +1657,18 @@ class $ReadingProgressesTable extends ReadingProgresses
       type: DriftSqlType.int,
       requiredDuringInsert: false,
       defaultValue: const Constant(0));
+  static const VerificationMeta _lastTtsPageMeta =
+      const VerificationMeta('lastTtsPage');
+  @override
+  late final GeneratedColumn<int> lastTtsPage = GeneratedColumn<int>(
+      'last_tts_page', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  static const VerificationMeta _lastTtsSegmentIndexMeta =
+      const VerificationMeta('lastTtsSegmentIndex');
+  @override
+  late final GeneratedColumn<int> lastTtsSegmentIndex = GeneratedColumn<int>(
+      'last_tts_segment_index', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
   static const VerificationMeta _lastReadAtMeta =
       const VerificationMeta('lastReadAt');
   @override
@@ -1414,6 +1690,8 @@ class $ReadingProgressesTable extends ReadingProgresses
         viewportOffsetX,
         viewportOffsetY,
         totalReadingSeconds,
+        lastTtsPage,
+        lastTtsSegmentIndex,
         lastReadAt,
         updatedAt
       ];
@@ -1467,6 +1745,18 @@ class $ReadingProgressesTable extends ReadingProgresses
           totalReadingSeconds.isAcceptableOrUnknown(
               data['total_reading_seconds']!, _totalReadingSecondsMeta));
     }
+    if (data.containsKey('last_tts_page')) {
+      context.handle(
+          _lastTtsPageMeta,
+          lastTtsPage.isAcceptableOrUnknown(
+              data['last_tts_page']!, _lastTtsPageMeta));
+    }
+    if (data.containsKey('last_tts_segment_index')) {
+      context.handle(
+          _lastTtsSegmentIndexMeta,
+          lastTtsSegmentIndex.isAcceptableOrUnknown(
+              data['last_tts_segment_index']!, _lastTtsSegmentIndexMeta));
+    }
     if (data.containsKey('last_read_at')) {
       context.handle(
           _lastReadAtMeta,
@@ -1504,6 +1794,10 @@ class $ReadingProgressesTable extends ReadingProgresses
           DriftSqlType.double, data['${effectivePrefix}viewport_offset_y'])!,
       totalReadingSeconds: attachedDatabase.typeMapping.read(
           DriftSqlType.int, data['${effectivePrefix}total_reading_seconds'])!,
+      lastTtsPage: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}last_tts_page']),
+      lastTtsSegmentIndex: attachedDatabase.typeMapping.read(
+          DriftSqlType.int, data['${effectivePrefix}last_tts_segment_index']),
       lastReadAt: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}last_read_at'])!,
       updatedAt: attachedDatabase.typeMapping
@@ -1525,6 +1819,8 @@ class ReadingProgress extends DataClass implements Insertable<ReadingProgress> {
   final double viewportOffsetX;
   final double viewportOffsetY;
   final int totalReadingSeconds;
+  final int? lastTtsPage;
+  final int? lastTtsSegmentIndex;
   final int lastReadAt;
   final int updatedAt;
   const ReadingProgress(
@@ -1535,6 +1831,8 @@ class ReadingProgress extends DataClass implements Insertable<ReadingProgress> {
       required this.viewportOffsetX,
       required this.viewportOffsetY,
       required this.totalReadingSeconds,
+      this.lastTtsPage,
+      this.lastTtsSegmentIndex,
       required this.lastReadAt,
       required this.updatedAt});
   @override
@@ -1547,6 +1845,12 @@ class ReadingProgress extends DataClass implements Insertable<ReadingProgress> {
     map['viewport_offset_x'] = Variable<double>(viewportOffsetX);
     map['viewport_offset_y'] = Variable<double>(viewportOffsetY);
     map['total_reading_seconds'] = Variable<int>(totalReadingSeconds);
+    if (!nullToAbsent || lastTtsPage != null) {
+      map['last_tts_page'] = Variable<int>(lastTtsPage);
+    }
+    if (!nullToAbsent || lastTtsSegmentIndex != null) {
+      map['last_tts_segment_index'] = Variable<int>(lastTtsSegmentIndex);
+    }
     map['last_read_at'] = Variable<int>(lastReadAt);
     map['updated_at'] = Variable<int>(updatedAt);
     return map;
@@ -1561,6 +1865,12 @@ class ReadingProgress extends DataClass implements Insertable<ReadingProgress> {
       viewportOffsetX: Value(viewportOffsetX),
       viewportOffsetY: Value(viewportOffsetY),
       totalReadingSeconds: Value(totalReadingSeconds),
+      lastTtsPage: lastTtsPage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastTtsPage),
+      lastTtsSegmentIndex: lastTtsSegmentIndex == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastTtsSegmentIndex),
       lastReadAt: Value(lastReadAt),
       updatedAt: Value(updatedAt),
     );
@@ -1578,6 +1888,9 @@ class ReadingProgress extends DataClass implements Insertable<ReadingProgress> {
       viewportOffsetY: serializer.fromJson<double>(json['viewportOffsetY']),
       totalReadingSeconds:
           serializer.fromJson<int>(json['totalReadingSeconds']),
+      lastTtsPage: serializer.fromJson<int?>(json['lastTtsPage']),
+      lastTtsSegmentIndex:
+          serializer.fromJson<int?>(json['lastTtsSegmentIndex']),
       lastReadAt: serializer.fromJson<int>(json['lastReadAt']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
     );
@@ -1593,6 +1906,8 @@ class ReadingProgress extends DataClass implements Insertable<ReadingProgress> {
       'viewportOffsetX': serializer.toJson<double>(viewportOffsetX),
       'viewportOffsetY': serializer.toJson<double>(viewportOffsetY),
       'totalReadingSeconds': serializer.toJson<int>(totalReadingSeconds),
+      'lastTtsPage': serializer.toJson<int?>(lastTtsPage),
+      'lastTtsSegmentIndex': serializer.toJson<int?>(lastTtsSegmentIndex),
       'lastReadAt': serializer.toJson<int>(lastReadAt),
       'updatedAt': serializer.toJson<int>(updatedAt),
     };
@@ -1606,6 +1921,8 @@ class ReadingProgress extends DataClass implements Insertable<ReadingProgress> {
           double? viewportOffsetX,
           double? viewportOffsetY,
           int? totalReadingSeconds,
+          Value<int?> lastTtsPage = const Value.absent(),
+          Value<int?> lastTtsSegmentIndex = const Value.absent(),
           int? lastReadAt,
           int? updatedAt}) =>
       ReadingProgress(
@@ -1616,6 +1933,10 @@ class ReadingProgress extends DataClass implements Insertable<ReadingProgress> {
         viewportOffsetX: viewportOffsetX ?? this.viewportOffsetX,
         viewportOffsetY: viewportOffsetY ?? this.viewportOffsetY,
         totalReadingSeconds: totalReadingSeconds ?? this.totalReadingSeconds,
+        lastTtsPage: lastTtsPage.present ? lastTtsPage.value : this.lastTtsPage,
+        lastTtsSegmentIndex: lastTtsSegmentIndex.present
+            ? lastTtsSegmentIndex.value
+            : this.lastTtsSegmentIndex,
         lastReadAt: lastReadAt ?? this.lastReadAt,
         updatedAt: updatedAt ?? this.updatedAt,
       );
@@ -1637,6 +1958,11 @@ class ReadingProgress extends DataClass implements Insertable<ReadingProgress> {
       totalReadingSeconds: data.totalReadingSeconds.present
           ? data.totalReadingSeconds.value
           : this.totalReadingSeconds,
+      lastTtsPage:
+          data.lastTtsPage.present ? data.lastTtsPage.value : this.lastTtsPage,
+      lastTtsSegmentIndex: data.lastTtsSegmentIndex.present
+          ? data.lastTtsSegmentIndex.value
+          : this.lastTtsSegmentIndex,
       lastReadAt:
           data.lastReadAt.present ? data.lastReadAt.value : this.lastReadAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -1653,6 +1979,8 @@ class ReadingProgress extends DataClass implements Insertable<ReadingProgress> {
           ..write('viewportOffsetX: $viewportOffsetX, ')
           ..write('viewportOffsetY: $viewportOffsetY, ')
           ..write('totalReadingSeconds: $totalReadingSeconds, ')
+          ..write('lastTtsPage: $lastTtsPage, ')
+          ..write('lastTtsSegmentIndex: $lastTtsSegmentIndex, ')
           ..write('lastReadAt: $lastReadAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -1668,6 +1996,8 @@ class ReadingProgress extends DataClass implements Insertable<ReadingProgress> {
       viewportOffsetX,
       viewportOffsetY,
       totalReadingSeconds,
+      lastTtsPage,
+      lastTtsSegmentIndex,
       lastReadAt,
       updatedAt);
   @override
@@ -1681,6 +2011,8 @@ class ReadingProgress extends DataClass implements Insertable<ReadingProgress> {
           other.viewportOffsetX == this.viewportOffsetX &&
           other.viewportOffsetY == this.viewportOffsetY &&
           other.totalReadingSeconds == this.totalReadingSeconds &&
+          other.lastTtsPage == this.lastTtsPage &&
+          other.lastTtsSegmentIndex == this.lastTtsSegmentIndex &&
           other.lastReadAt == this.lastReadAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -1693,6 +2025,8 @@ class ReadingProgressesCompanion extends UpdateCompanion<ReadingProgress> {
   final Value<double> viewportOffsetX;
   final Value<double> viewportOffsetY;
   final Value<int> totalReadingSeconds;
+  final Value<int?> lastTtsPage;
+  final Value<int?> lastTtsSegmentIndex;
   final Value<int> lastReadAt;
   final Value<int> updatedAt;
   final Value<int> rowid;
@@ -1704,6 +2038,8 @@ class ReadingProgressesCompanion extends UpdateCompanion<ReadingProgress> {
     this.viewportOffsetX = const Value.absent(),
     this.viewportOffsetY = const Value.absent(),
     this.totalReadingSeconds = const Value.absent(),
+    this.lastTtsPage = const Value.absent(),
+    this.lastTtsSegmentIndex = const Value.absent(),
     this.lastReadAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1716,6 +2052,8 @@ class ReadingProgressesCompanion extends UpdateCompanion<ReadingProgress> {
     this.viewportOffsetX = const Value.absent(),
     this.viewportOffsetY = const Value.absent(),
     this.totalReadingSeconds = const Value.absent(),
+    this.lastTtsPage = const Value.absent(),
+    this.lastTtsSegmentIndex = const Value.absent(),
     required int lastReadAt,
     required int updatedAt,
     this.rowid = const Value.absent(),
@@ -1730,6 +2068,8 @@ class ReadingProgressesCompanion extends UpdateCompanion<ReadingProgress> {
     Expression<double>? viewportOffsetX,
     Expression<double>? viewportOffsetY,
     Expression<int>? totalReadingSeconds,
+    Expression<int>? lastTtsPage,
+    Expression<int>? lastTtsSegmentIndex,
     Expression<int>? lastReadAt,
     Expression<int>? updatedAt,
     Expression<int>? rowid,
@@ -1743,6 +2083,9 @@ class ReadingProgressesCompanion extends UpdateCompanion<ReadingProgress> {
       if (viewportOffsetY != null) 'viewport_offset_y': viewportOffsetY,
       if (totalReadingSeconds != null)
         'total_reading_seconds': totalReadingSeconds,
+      if (lastTtsPage != null) 'last_tts_page': lastTtsPage,
+      if (lastTtsSegmentIndex != null)
+        'last_tts_segment_index': lastTtsSegmentIndex,
       if (lastReadAt != null) 'last_read_at': lastReadAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -1757,6 +2100,8 @@ class ReadingProgressesCompanion extends UpdateCompanion<ReadingProgress> {
       Value<double>? viewportOffsetX,
       Value<double>? viewportOffsetY,
       Value<int>? totalReadingSeconds,
+      Value<int?>? lastTtsPage,
+      Value<int?>? lastTtsSegmentIndex,
       Value<int>? lastReadAt,
       Value<int>? updatedAt,
       Value<int>? rowid}) {
@@ -1768,6 +2113,8 @@ class ReadingProgressesCompanion extends UpdateCompanion<ReadingProgress> {
       viewportOffsetX: viewportOffsetX ?? this.viewportOffsetX,
       viewportOffsetY: viewportOffsetY ?? this.viewportOffsetY,
       totalReadingSeconds: totalReadingSeconds ?? this.totalReadingSeconds,
+      lastTtsPage: lastTtsPage ?? this.lastTtsPage,
+      lastTtsSegmentIndex: lastTtsSegmentIndex ?? this.lastTtsSegmentIndex,
       lastReadAt: lastReadAt ?? this.lastReadAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -1798,6 +2145,12 @@ class ReadingProgressesCompanion extends UpdateCompanion<ReadingProgress> {
     if (totalReadingSeconds.present) {
       map['total_reading_seconds'] = Variable<int>(totalReadingSeconds.value);
     }
+    if (lastTtsPage.present) {
+      map['last_tts_page'] = Variable<int>(lastTtsPage.value);
+    }
+    if (lastTtsSegmentIndex.present) {
+      map['last_tts_segment_index'] = Variable<int>(lastTtsSegmentIndex.value);
+    }
     if (lastReadAt.present) {
       map['last_read_at'] = Variable<int>(lastReadAt.value);
     }
@@ -1820,6 +2173,8 @@ class ReadingProgressesCompanion extends UpdateCompanion<ReadingProgress> {
           ..write('viewportOffsetX: $viewportOffsetX, ')
           ..write('viewportOffsetY: $viewportOffsetY, ')
           ..write('totalReadingSeconds: $totalReadingSeconds, ')
+          ..write('lastTtsPage: $lastTtsPage, ')
+          ..write('lastTtsSegmentIndex: $lastTtsSegmentIndex, ')
           ..write('lastReadAt: $lastReadAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -3155,6 +3510,430 @@ class StickyNotesCompanion extends UpdateCompanion<StickyNote> {
           ..write('relY: $relY, ')
           ..write('colorHex: $colorHex, ')
           ..write('content: $content, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BookmarksTable extends Bookmarks
+    with TableInfo<$BookmarksTable, Bookmark> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BookmarksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+      'id', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _bookIdMeta = const VerificationMeta('bookId');
+  @override
+  late final GeneratedColumn<String> bookId = GeneratedColumn<String>(
+      'book_id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'REFERENCES books (id) ON DELETE CASCADE'));
+  static const VerificationMeta _pageNumberMeta =
+      const VerificationMeta('pageNumber');
+  @override
+  late final GeneratedColumn<int> pageNumber = GeneratedColumn<int>(
+      'page_number', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _labelMeta = const VerificationMeta('label');
+  @override
+  late final GeneratedColumn<String> label = GeneratedColumn<String>(
+      'label', aliasedName, false,
+      type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+      'note', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _createdAtMeta =
+      const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+      'created_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _deletedAtMeta =
+      const VerificationMeta('deletedAt');
+  @override
+  late final GeneratedColumn<int> deletedAt = GeneratedColumn<int>(
+      'deleted_at', aliasedName, true,
+      type: DriftSqlType.int, requiredDuringInsert: false);
+  @override
+  List<GeneratedColumn> get $columns =>
+      [id, bookId, pageNumber, label, note, createdAt, updatedAt, deletedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'bookmarks';
+  @override
+  VerificationContext validateIntegrity(Insertable<Bookmark> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('book_id')) {
+      context.handle(_bookIdMeta,
+          bookId.isAcceptableOrUnknown(data['book_id']!, _bookIdMeta));
+    } else if (isInserting) {
+      context.missing(_bookIdMeta);
+    }
+    if (data.containsKey('page_number')) {
+      context.handle(
+          _pageNumberMeta,
+          pageNumber.isAcceptableOrUnknown(
+              data['page_number']!, _pageNumberMeta));
+    } else if (isInserting) {
+      context.missing(_pageNumberMeta);
+    }
+    if (data.containsKey('label')) {
+      context.handle(
+          _labelMeta, label.isAcceptableOrUnknown(data['label']!, _labelMeta));
+    } else if (isInserting) {
+      context.missing(_labelMeta);
+    }
+    if (data.containsKey('note')) {
+      context.handle(
+          _noteMeta, note.isAcceptableOrUnknown(data['note']!, _noteMeta));
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta,
+          createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(_deletedAtMeta,
+          deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Bookmark map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Bookmark(
+      id: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      bookId: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}book_id'])!,
+      pageNumber: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}page_number'])!,
+      label: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}label'])!,
+      note: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}note']),
+      createdAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}created_at'])!,
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}updated_at'])!,
+      deletedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}deleted_at']),
+    );
+  }
+
+  @override
+  $BookmarksTable createAlias(String alias) {
+    return $BookmarksTable(attachedDatabase, alias);
+  }
+}
+
+class Bookmark extends DataClass implements Insertable<Bookmark> {
+  final String id;
+  final String bookId;
+  final int pageNumber;
+  final String label;
+  final String? note;
+  final int createdAt;
+  final int updatedAt;
+  final int? deletedAt;
+  const Bookmark(
+      {required this.id,
+      required this.bookId,
+      required this.pageNumber,
+      required this.label,
+      this.note,
+      required this.createdAt,
+      required this.updatedAt,
+      this.deletedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['book_id'] = Variable<String>(bookId);
+    map['page_number'] = Variable<int>(pageNumber);
+    map['label'] = Variable<String>(label);
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    map['created_at'] = Variable<int>(createdAt);
+    map['updated_at'] = Variable<int>(updatedAt);
+    if (!nullToAbsent || deletedAt != null) {
+      map['deleted_at'] = Variable<int>(deletedAt);
+    }
+    return map;
+  }
+
+  BookmarksCompanion toCompanion(bool nullToAbsent) {
+    return BookmarksCompanion(
+      id: Value(id),
+      bookId: Value(bookId),
+      pageNumber: Value(pageNumber),
+      label: Value(label),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      deletedAt: deletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAt),
+    );
+  }
+
+  factory Bookmark.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Bookmark(
+      id: serializer.fromJson<String>(json['id']),
+      bookId: serializer.fromJson<String>(json['bookId']),
+      pageNumber: serializer.fromJson<int>(json['pageNumber']),
+      label: serializer.fromJson<String>(json['label']),
+      note: serializer.fromJson<String?>(json['note']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      deletedAt: serializer.fromJson<int?>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'bookId': serializer.toJson<String>(bookId),
+      'pageNumber': serializer.toJson<int>(pageNumber),
+      'label': serializer.toJson<String>(label),
+      'note': serializer.toJson<String?>(note),
+      'createdAt': serializer.toJson<int>(createdAt),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+      'deletedAt': serializer.toJson<int?>(deletedAt),
+    };
+  }
+
+  Bookmark copyWith(
+          {String? id,
+          String? bookId,
+          int? pageNumber,
+          String? label,
+          Value<String?> note = const Value.absent(),
+          int? createdAt,
+          int? updatedAt,
+          Value<int?> deletedAt = const Value.absent()}) =>
+      Bookmark(
+        id: id ?? this.id,
+        bookId: bookId ?? this.bookId,
+        pageNumber: pageNumber ?? this.pageNumber,
+        label: label ?? this.label,
+        note: note.present ? note.value : this.note,
+        createdAt: createdAt ?? this.createdAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+        deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+      );
+  Bookmark copyWithCompanion(BookmarksCompanion data) {
+    return Bookmark(
+      id: data.id.present ? data.id.value : this.id,
+      bookId: data.bookId.present ? data.bookId.value : this.bookId,
+      pageNumber:
+          data.pageNumber.present ? data.pageNumber.value : this.pageNumber,
+      label: data.label.present ? data.label.value : this.label,
+      note: data.note.present ? data.note.value : this.note,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Bookmark(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('pageNumber: $pageNumber, ')
+          ..write('label: $label, ')
+          ..write('note: $note, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+      id, bookId, pageNumber, label, note, createdAt, updatedAt, deletedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Bookmark &&
+          other.id == this.id &&
+          other.bookId == this.bookId &&
+          other.pageNumber == this.pageNumber &&
+          other.label == this.label &&
+          other.note == this.note &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.deletedAt == this.deletedAt);
+}
+
+class BookmarksCompanion extends UpdateCompanion<Bookmark> {
+  final Value<String> id;
+  final Value<String> bookId;
+  final Value<int> pageNumber;
+  final Value<String> label;
+  final Value<String?> note;
+  final Value<int> createdAt;
+  final Value<int> updatedAt;
+  final Value<int?> deletedAt;
+  final Value<int> rowid;
+  const BookmarksCompanion({
+    this.id = const Value.absent(),
+    this.bookId = const Value.absent(),
+    this.pageNumber = const Value.absent(),
+    this.label = const Value.absent(),
+    this.note = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BookmarksCompanion.insert({
+    required String id,
+    required String bookId,
+    required int pageNumber,
+    required String label,
+    this.note = const Value.absent(),
+    required int createdAt,
+    required int updatedAt,
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  })  : id = Value(id),
+        bookId = Value(bookId),
+        pageNumber = Value(pageNumber),
+        label = Value(label),
+        createdAt = Value(createdAt),
+        updatedAt = Value(updatedAt);
+  static Insertable<Bookmark> custom({
+    Expression<String>? id,
+    Expression<String>? bookId,
+    Expression<int>? pageNumber,
+    Expression<String>? label,
+    Expression<String>? note,
+    Expression<int>? createdAt,
+    Expression<int>? updatedAt,
+    Expression<int>? deletedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (bookId != null) 'book_id': bookId,
+      if (pageNumber != null) 'page_number': pageNumber,
+      if (label != null) 'label': label,
+      if (note != null) 'note': note,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BookmarksCompanion copyWith(
+      {Value<String>? id,
+      Value<String>? bookId,
+      Value<int>? pageNumber,
+      Value<String>? label,
+      Value<String?>? note,
+      Value<int>? createdAt,
+      Value<int>? updatedAt,
+      Value<int?>? deletedAt,
+      Value<int>? rowid}) {
+    return BookmarksCompanion(
+      id: id ?? this.id,
+      bookId: bookId ?? this.bookId,
+      pageNumber: pageNumber ?? this.pageNumber,
+      label: label ?? this.label,
+      note: note ?? this.note,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deletedAt: deletedAt ?? this.deletedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (bookId.present) {
+      map['book_id'] = Variable<String>(bookId.value);
+    }
+    if (pageNumber.present) {
+      map['page_number'] = Variable<int>(pageNumber.value);
+    }
+    if (label.present) {
+      map['label'] = Variable<String>(label.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<int>(deletedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BookmarksCompanion(')
+          ..write('id: $id, ')
+          ..write('bookId: $bookId, ')
+          ..write('pageNumber: $pageNumber, ')
+          ..write('label: $label, ')
+          ..write('note: $note, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('deletedAt: $deletedAt, ')
@@ -5403,6 +6182,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $ReadingProgressesTable(this);
   late final $AnnotationsTable annotations = $AnnotationsTable(this);
   late final $StickyNotesTable stickyNotes = $StickyNotesTable(this);
+  late final $BookmarksTable bookmarks = $BookmarksTable(this);
   late final $DocumentChunksTable documentChunks = $DocumentChunksTable(this);
   late final $BookTagsTable bookTags = $BookTagsTable(this);
   late final $TtsAudioCachesTable ttsAudioCaches = $TtsAudioCachesTable(this);
@@ -5414,6 +6194,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final BooksDao booksDao = BooksDao(this as AppDatabase);
   late final AnnotationsDao annotationsDao =
       AnnotationsDao(this as AppDatabase);
+  late final BookmarksDao bookmarksDao = BookmarksDao(this as AppDatabase);
   late final SearchDao searchDao = SearchDao(this as AppDatabase);
   late final CuratorDao curatorDao = CuratorDao(this as AppDatabase);
   late final TtsCacheDao ttsCacheDao = TtsCacheDao(this as AppDatabase);
@@ -5430,6 +6211,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         readingProgresses,
         annotations,
         stickyNotes,
+        bookmarks,
         documentChunks,
         bookTags,
         ttsAudioCaches,
@@ -5486,6 +6268,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
             on: TableUpdateQuery.onTableName('books',
                 limitUpdateKind: UpdateKind.delete),
             result: [
+              TableUpdate('bookmarks', kind: UpdateKind.delete),
+            ],
+          ),
+          WritePropagation(
+            on: TableUpdateQuery.onTableName('books',
+                limitUpdateKind: UpdateKind.delete),
+            result: [
               TableUpdate('document_chunks', kind: UpdateKind.delete),
             ],
           ),
@@ -5528,6 +6317,12 @@ typedef $$BooksTableCreateCompanionBuilder = BooksCompanion Function({
   Value<String> indexingStatus,
   Value<String?> cloudProvider,
   Value<String?> cloudFileId,
+  Value<String?> seriesName,
+  Value<int?> seriesIndex,
+  Value<bool> isFavorite,
+  Value<bool> isToRead,
+  Value<String?> preferredTtsLanguage,
+  Value<bool> isDownloaded,
   required int addedAt,
   required int updatedAt,
   Value<int?> deletedAt,
@@ -5547,6 +6342,12 @@ typedef $$BooksTableUpdateCompanionBuilder = BooksCompanion Function({
   Value<String> indexingStatus,
   Value<String?> cloudProvider,
   Value<String?> cloudFileId,
+  Value<String?> seriesName,
+  Value<int?> seriesIndex,
+  Value<bool> isFavorite,
+  Value<bool> isToRead,
+  Value<String?> preferredTtsLanguage,
+  Value<bool> isDownloaded,
   Value<int> addedAt,
   Value<int> updatedAt,
   Value<int?> deletedAt,
@@ -5611,6 +6412,20 @@ final class $$BooksTableReferences
         .filter((f) => f.bookId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_stickyNotesRefsTable($_db));
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: cache));
+  }
+
+  static MultiTypedResultKey<$BookmarksTable, List<Bookmark>>
+      _bookmarksRefsTable(_$AppDatabase db) =>
+          MultiTypedResultKey.fromTable(db.bookmarks,
+              aliasName: 'books__id__bookmarks__book_id');
+
+  $$BookmarksTableProcessedTableManager get bookmarksRefs {
+    final manager = $$BookmarksTableTableManager($_db, $_db.bookmarks)
+        .filter((f) => f.bookId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_bookmarksRefsTable($_db));
     return ProcessedTableManager(
         manager.$state.copyWith(prefetchedData: cache));
   }
@@ -5721,6 +6536,25 @@ class $$BooksTableFilterComposer extends Composer<_$AppDatabase, $BooksTable> {
   ColumnFilters<String> get cloudFileId => $composableBuilder(
       column: $table.cloudFileId, builder: (column) => ColumnFilters(column));
 
+  ColumnFilters<String> get seriesName => $composableBuilder(
+      column: $table.seriesName, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get seriesIndex => $composableBuilder(
+      column: $table.seriesIndex, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isFavorite => $composableBuilder(
+      column: $table.isFavorite, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isToRead => $composableBuilder(
+      column: $table.isToRead, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get preferredTtsLanguage => $composableBuilder(
+      column: $table.preferredTtsLanguage,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isDownloaded => $composableBuilder(
+      column: $table.isDownloaded, builder: (column) => ColumnFilters(column));
+
   ColumnFilters<int> get addedAt => $composableBuilder(
       column: $table.addedAt, builder: (column) => ColumnFilters(column));
 
@@ -5806,6 +6640,27 @@ class $$BooksTableFilterComposer extends Composer<_$AppDatabase, $BooksTable> {
             $$StickyNotesTableFilterComposer(
               $db: $db,
               $table: $db.stickyNotes,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+
+  Expression<bool> bookmarksRefs(
+      Expression<bool> Function($$BookmarksTableFilterComposer f) f) {
+    final $$BookmarksTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.id,
+        referencedTable: $db.bookmarks,
+        getReferencedColumn: (t) => t.bookId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$BookmarksTableFilterComposer(
+              $db: $db,
+              $table: $db.bookmarks,
               $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
               joinBuilder: joinBuilder,
               $removeJoinBuilderFromRootComposer:
@@ -5953,6 +6808,26 @@ class $$BooksTableOrderingComposer
   ColumnOrderings<String> get cloudFileId => $composableBuilder(
       column: $table.cloudFileId, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get seriesName => $composableBuilder(
+      column: $table.seriesName, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get seriesIndex => $composableBuilder(
+      column: $table.seriesIndex, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isFavorite => $composableBuilder(
+      column: $table.isFavorite, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isToRead => $composableBuilder(
+      column: $table.isToRead, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get preferredTtsLanguage => $composableBuilder(
+      column: $table.preferredTtsLanguage,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isDownloaded => $composableBuilder(
+      column: $table.isDownloaded,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<int> get addedAt => $composableBuilder(
       column: $table.addedAt, builder: (column) => ColumnOrderings(column));
 
@@ -6010,6 +6885,24 @@ class $$BooksTableAnnotationComposer
 
   GeneratedColumn<String> get cloudFileId => $composableBuilder(
       column: $table.cloudFileId, builder: (column) => column);
+
+  GeneratedColumn<String> get seriesName => $composableBuilder(
+      column: $table.seriesName, builder: (column) => column);
+
+  GeneratedColumn<int> get seriesIndex => $composableBuilder(
+      column: $table.seriesIndex, builder: (column) => column);
+
+  GeneratedColumn<bool> get isFavorite => $composableBuilder(
+      column: $table.isFavorite, builder: (column) => column);
+
+  GeneratedColumn<bool> get isToRead =>
+      $composableBuilder(column: $table.isToRead, builder: (column) => column);
+
+  GeneratedColumn<String> get preferredTtsLanguage => $composableBuilder(
+      column: $table.preferredTtsLanguage, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDownloaded => $composableBuilder(
+      column: $table.isDownloaded, builder: (column) => column);
 
   GeneratedColumn<int> get addedAt =>
       $composableBuilder(column: $table.addedAt, builder: (column) => column);
@@ -6097,6 +6990,27 @@ class $$BooksTableAnnotationComposer
             $$StickyNotesTableAnnotationComposer(
               $db: $db,
               $table: $db.stickyNotes,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
+
+  Expression<T> bookmarksRefs<T extends Object>(
+      Expression<T> Function($$BookmarksTableAnnotationComposer a) f) {
+    final $$BookmarksTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.id,
+        referencedTable: $db.bookmarks,
+        getReferencedColumn: (t) => t.bookId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$BookmarksTableAnnotationComposer(
+              $db: $db,
+              $table: $db.bookmarks,
               $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
               joinBuilder: joinBuilder,
               $removeJoinBuilderFromRootComposer:
@@ -6206,6 +7120,7 @@ class $$BooksTableTableManager extends RootTableManager<
         bool readingProgressesRefs,
         bool annotationsRefs,
         bool stickyNotesRefs,
+        bool bookmarksRefs,
         bool documentChunksRefs,
         bool bookTagsRefs,
         bool ttsAudioCachesRefs,
@@ -6234,6 +7149,12 @@ class $$BooksTableTableManager extends RootTableManager<
             Value<String> indexingStatus = const Value.absent(),
             Value<String?> cloudProvider = const Value.absent(),
             Value<String?> cloudFileId = const Value.absent(),
+            Value<String?> seriesName = const Value.absent(),
+            Value<int?> seriesIndex = const Value.absent(),
+            Value<bool> isFavorite = const Value.absent(),
+            Value<bool> isToRead = const Value.absent(),
+            Value<String?> preferredTtsLanguage = const Value.absent(),
+            Value<bool> isDownloaded = const Value.absent(),
             Value<int> addedAt = const Value.absent(),
             Value<int> updatedAt = const Value.absent(),
             Value<int?> deletedAt = const Value.absent(),
@@ -6253,6 +7174,12 @@ class $$BooksTableTableManager extends RootTableManager<
             indexingStatus: indexingStatus,
             cloudProvider: cloudProvider,
             cloudFileId: cloudFileId,
+            seriesName: seriesName,
+            seriesIndex: seriesIndex,
+            isFavorite: isFavorite,
+            isToRead: isToRead,
+            preferredTtsLanguage: preferredTtsLanguage,
+            isDownloaded: isDownloaded,
             addedAt: addedAt,
             updatedAt: updatedAt,
             deletedAt: deletedAt,
@@ -6272,6 +7199,12 @@ class $$BooksTableTableManager extends RootTableManager<
             Value<String> indexingStatus = const Value.absent(),
             Value<String?> cloudProvider = const Value.absent(),
             Value<String?> cloudFileId = const Value.absent(),
+            Value<String?> seriesName = const Value.absent(),
+            Value<int?> seriesIndex = const Value.absent(),
+            Value<bool> isFavorite = const Value.absent(),
+            Value<bool> isToRead = const Value.absent(),
+            Value<String?> preferredTtsLanguage = const Value.absent(),
+            Value<bool> isDownloaded = const Value.absent(),
             required int addedAt,
             required int updatedAt,
             Value<int?> deletedAt = const Value.absent(),
@@ -6291,6 +7224,12 @@ class $$BooksTableTableManager extends RootTableManager<
             indexingStatus: indexingStatus,
             cloudProvider: cloudProvider,
             cloudFileId: cloudFileId,
+            seriesName: seriesName,
+            seriesIndex: seriesIndex,
+            isFavorite: isFavorite,
+            isToRead: isToRead,
+            preferredTtsLanguage: preferredTtsLanguage,
+            isDownloaded: isDownloaded,
             addedAt: addedAt,
             updatedAt: updatedAt,
             deletedAt: deletedAt,
@@ -6307,6 +7246,7 @@ class $$BooksTableTableManager extends RootTableManager<
               readingProgressesRefs = false,
               annotationsRefs = false,
               stickyNotesRefs = false,
+              bookmarksRefs = false,
               documentChunksRefs = false,
               bookTagsRefs = false,
               ttsAudioCachesRefs = false,
@@ -6318,6 +7258,7 @@ class $$BooksTableTableManager extends RootTableManager<
                 if (readingProgressesRefs) db.readingProgresses,
                 if (annotationsRefs) db.annotations,
                 if (stickyNotesRefs) db.stickyNotes,
+                if (bookmarksRefs) db.bookmarks,
                 if (documentChunksRefs) db.documentChunks,
                 if (bookTagsRefs) db.bookTags,
                 if (ttsAudioCachesRefs) db.ttsAudioCaches,
@@ -6371,6 +7312,17 @@ class $$BooksTableTableManager extends RootTableManager<
                         managerFromTypedResult: (p0) =>
                             $$BooksTableReferences(db, table, p0)
                                 .stickyNotesRefs,
+                        currentColumn: 'id',
+                        referencedColumn: 'book_id',
+                        typedResults: items),
+                  if (bookmarksRefs)
+                    await $_getPrefetchedDataByColumns<Book, $BooksTable,
+                            Bookmark, $BookmarksTable>(
+                        currentTable: table,
+                        referencedTable:
+                            $$BooksTableReferences._bookmarksRefsTable(db),
+                        managerFromTypedResult: (p0) =>
+                            $$BooksTableReferences(db, table, p0).bookmarksRefs,
                         currentColumn: 'id',
                         referencedColumn: 'book_id',
                         typedResults: items),
@@ -6444,6 +7396,7 @@ typedef $$BooksTableProcessedTableManager = ProcessedTableManager<
         bool readingProgressesRefs,
         bool annotationsRefs,
         bool stickyNotesRefs,
+        bool bookmarksRefs,
         bool documentChunksRefs,
         bool bookTagsRefs,
         bool ttsAudioCachesRefs,
@@ -7028,6 +7981,8 @@ typedef $$ReadingProgressesTableCreateCompanionBuilder
   Value<double> viewportOffsetX,
   Value<double> viewportOffsetY,
   Value<int> totalReadingSeconds,
+  Value<int?> lastTtsPage,
+  Value<int?> lastTtsSegmentIndex,
   required int lastReadAt,
   required int updatedAt,
   Value<int> rowid,
@@ -7041,6 +7996,8 @@ typedef $$ReadingProgressesTableUpdateCompanionBuilder
   Value<double> viewportOffsetX,
   Value<double> viewportOffsetY,
   Value<int> totalReadingSeconds,
+  Value<int?> lastTtsPage,
+  Value<int?> lastTtsSegmentIndex,
   Value<int> lastReadAt,
   Value<int> updatedAt,
   Value<int> rowid,
@@ -7094,6 +8051,13 @@ class $$ReadingProgressesTableFilterComposer
 
   ColumnFilters<int> get totalReadingSeconds => $composableBuilder(
       column: $table.totalReadingSeconds,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get lastTtsPage => $composableBuilder(
+      column: $table.lastTtsPage, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get lastTtsSegmentIndex => $composableBuilder(
+      column: $table.lastTtsSegmentIndex,
       builder: (column) => ColumnFilters(column));
 
   ColumnFilters<int> get lastReadAt => $composableBuilder(
@@ -7154,6 +8118,13 @@ class $$ReadingProgressesTableOrderingComposer
       column: $table.totalReadingSeconds,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<int> get lastTtsPage => $composableBuilder(
+      column: $table.lastTtsPage, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get lastTtsSegmentIndex => $composableBuilder(
+      column: $table.lastTtsSegmentIndex,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<int> get lastReadAt => $composableBuilder(
       column: $table.lastReadAt, builder: (column) => ColumnOrderings(column));
 
@@ -7207,6 +8178,12 @@ class $$ReadingProgressesTableAnnotationComposer
 
   GeneratedColumn<int> get totalReadingSeconds => $composableBuilder(
       column: $table.totalReadingSeconds, builder: (column) => column);
+
+  GeneratedColumn<int> get lastTtsPage => $composableBuilder(
+      column: $table.lastTtsPage, builder: (column) => column);
+
+  GeneratedColumn<int> get lastTtsSegmentIndex => $composableBuilder(
+      column: $table.lastTtsSegmentIndex, builder: (column) => column);
 
   GeneratedColumn<int> get lastReadAt => $composableBuilder(
       column: $table.lastReadAt, builder: (column) => column);
@@ -7267,6 +8244,8 @@ class $$ReadingProgressesTableTableManager extends RootTableManager<
             Value<double> viewportOffsetX = const Value.absent(),
             Value<double> viewportOffsetY = const Value.absent(),
             Value<int> totalReadingSeconds = const Value.absent(),
+            Value<int?> lastTtsPage = const Value.absent(),
+            Value<int?> lastTtsSegmentIndex = const Value.absent(),
             Value<int> lastReadAt = const Value.absent(),
             Value<int> updatedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
@@ -7279,6 +8258,8 @@ class $$ReadingProgressesTableTableManager extends RootTableManager<
             viewportOffsetX: viewportOffsetX,
             viewportOffsetY: viewportOffsetY,
             totalReadingSeconds: totalReadingSeconds,
+            lastTtsPage: lastTtsPage,
+            lastTtsSegmentIndex: lastTtsSegmentIndex,
             lastReadAt: lastReadAt,
             updatedAt: updatedAt,
             rowid: rowid,
@@ -7291,6 +8272,8 @@ class $$ReadingProgressesTableTableManager extends RootTableManager<
             Value<double> viewportOffsetX = const Value.absent(),
             Value<double> viewportOffsetY = const Value.absent(),
             Value<int> totalReadingSeconds = const Value.absent(),
+            Value<int?> lastTtsPage = const Value.absent(),
+            Value<int?> lastTtsSegmentIndex = const Value.absent(),
             required int lastReadAt,
             required int updatedAt,
             Value<int> rowid = const Value.absent(),
@@ -7303,6 +8286,8 @@ class $$ReadingProgressesTableTableManager extends RootTableManager<
             viewportOffsetX: viewportOffsetX,
             viewportOffsetY: viewportOffsetY,
             totalReadingSeconds: totalReadingSeconds,
+            lastTtsPage: lastTtsPage,
+            lastTtsSegmentIndex: lastTtsSegmentIndex,
             lastReadAt: lastReadAt,
             updatedAt: updatedAt,
             rowid: rowid,
@@ -8317,6 +9302,323 @@ typedef $$StickyNotesTableProcessedTableManager = ProcessedTableManager<
     (StickyNote, $$StickyNotesTableReferences),
     StickyNote,
     PrefetchHooks Function({bool bookId, bool anchorAnnotationId})>;
+typedef $$BookmarksTableCreateCompanionBuilder = BookmarksCompanion Function({
+  required String id,
+  required String bookId,
+  required int pageNumber,
+  required String label,
+  Value<String?> note,
+  required int createdAt,
+  required int updatedAt,
+  Value<int?> deletedAt,
+  Value<int> rowid,
+});
+typedef $$BookmarksTableUpdateCompanionBuilder = BookmarksCompanion Function({
+  Value<String> id,
+  Value<String> bookId,
+  Value<int> pageNumber,
+  Value<String> label,
+  Value<String?> note,
+  Value<int> createdAt,
+  Value<int> updatedAt,
+  Value<int?> deletedAt,
+  Value<int> rowid,
+});
+
+final class $$BookmarksTableReferences
+    extends BaseReferences<_$AppDatabase, $BookmarksTable, Bookmark> {
+  $$BookmarksTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $BooksTable _bookIdTable(_$AppDatabase db) =>
+      db.books.createAlias('bookmarks__book_id__books__id');
+
+  $$BooksTableProcessedTableManager get bookId {
+    final $_column = $_itemColumn<String>('book_id')!;
+
+    final manager = $$BooksTableTableManager($_db, $_db.books)
+        .filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_bookIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: [item]));
+  }
+}
+
+class $$BookmarksTableFilterComposer
+    extends Composer<_$AppDatabase, $BookmarksTable> {
+  $$BookmarksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get pageNumber => $composableBuilder(
+      column: $table.pageNumber, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get label => $composableBuilder(
+      column: $table.label, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get note => $composableBuilder(
+      column: $table.note, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get deletedAt => $composableBuilder(
+      column: $table.deletedAt, builder: (column) => ColumnFilters(column));
+
+  $$BooksTableFilterComposer get bookId {
+    final $$BooksTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.bookId,
+        referencedTable: $db.books,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$BooksTableFilterComposer(
+              $db: $db,
+              $table: $db.books,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$BookmarksTableOrderingComposer
+    extends Composer<_$AppDatabase, $BookmarksTable> {
+  $$BookmarksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+      column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get pageNumber => $composableBuilder(
+      column: $table.pageNumber, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get label => $composableBuilder(
+      column: $table.label, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get note => $composableBuilder(
+      column: $table.note, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+      column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get deletedAt => $composableBuilder(
+      column: $table.deletedAt, builder: (column) => ColumnOrderings(column));
+
+  $$BooksTableOrderingComposer get bookId {
+    final $$BooksTableOrderingComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.bookId,
+        referencedTable: $db.books,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$BooksTableOrderingComposer(
+              $db: $db,
+              $table: $db.books,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$BookmarksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BookmarksTable> {
+  $$BookmarksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get pageNumber => $composableBuilder(
+      column: $table.pageNumber, builder: (column) => column);
+
+  GeneratedColumn<String> get label =>
+      $composableBuilder(column: $table.label, builder: (column) => column);
+
+  GeneratedColumn<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  $$BooksTableAnnotationComposer get bookId {
+    final $$BooksTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.bookId,
+        referencedTable: $db.books,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$BooksTableAnnotationComposer(
+              $db: $db,
+              $table: $db.books,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$BookmarksTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $BookmarksTable,
+    Bookmark,
+    $$BookmarksTableFilterComposer,
+    $$BookmarksTableOrderingComposer,
+    $$BookmarksTableAnnotationComposer,
+    $$BookmarksTableCreateCompanionBuilder,
+    $$BookmarksTableUpdateCompanionBuilder,
+    (Bookmark, $$BookmarksTableReferences),
+    Bookmark,
+    PrefetchHooks Function({bool bookId})> {
+  $$BookmarksTableTableManager(_$AppDatabase db, $BookmarksTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BookmarksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BookmarksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BookmarksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> id = const Value.absent(),
+            Value<String> bookId = const Value.absent(),
+            Value<int> pageNumber = const Value.absent(),
+            Value<String> label = const Value.absent(),
+            Value<String?> note = const Value.absent(),
+            Value<int> createdAt = const Value.absent(),
+            Value<int> updatedAt = const Value.absent(),
+            Value<int?> deletedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              BookmarksCompanion(
+            id: id,
+            bookId: bookId,
+            pageNumber: pageNumber,
+            label: label,
+            note: note,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String id,
+            required String bookId,
+            required int pageNumber,
+            required String label,
+            Value<String?> note = const Value.absent(),
+            required int createdAt,
+            required int updatedAt,
+            Value<int?> deletedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              BookmarksCompanion.insert(
+            id: id,
+            bookId: bookId,
+            pageNumber: pageNumber,
+            label: label,
+            note: note,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            deletedAt: deletedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$BookmarksTable, Bookmark>(table),
+                    $$BookmarksTableReferences(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: ({bookId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins: <
+                  T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic>>(state) {
+                if (bookId) {
+                  state = state.withJoin(
+                    currentTable: table,
+                    currentColumn: table.bookId,
+                    referencedTable:
+                        $$BookmarksTableReferences._bookIdTable(db),
+                    referencedColumn:
+                        $$BookmarksTableReferences._bookIdTable(db).id,
+                  ) as T;
+                }
+
+                return state;
+              },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ));
+}
+
+typedef $$BookmarksTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $BookmarksTable,
+    Bookmark,
+    $$BookmarksTableFilterComposer,
+    $$BookmarksTableOrderingComposer,
+    $$BookmarksTableAnnotationComposer,
+    $$BookmarksTableCreateCompanionBuilder,
+    $$BookmarksTableUpdateCompanionBuilder,
+    (Bookmark, $$BookmarksTableReferences),
+    Bookmark,
+    PrefetchHooks Function({bool bookId})>;
 typedef $$DocumentChunksTableCreateCompanionBuilder = DocumentChunksCompanion
     Function({
   Value<int> id,
@@ -9911,6 +11213,8 @@ class $AppDatabaseManager {
       $$AnnotationsTableTableManager(_db, _db.annotations);
   $$StickyNotesTableTableManager get stickyNotes =>
       $$StickyNotesTableTableManager(_db, _db.stickyNotes);
+  $$BookmarksTableTableManager get bookmarks =>
+      $$BookmarksTableTableManager(_db, _db.bookmarks);
   $$DocumentChunksTableTableManager get documentChunks =>
       $$DocumentChunksTableTableManager(_db, _db.documentChunks);
   $$BookTagsTableTableManager get bookTags =>

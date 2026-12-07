@@ -2,12 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/database/daos/annotations_dao.dart';
+import '../../core/database/daos/bookmarks_dao.dart';
 import '../../core/database/daos/books_dao.dart';
 import '../../core/database/daos/curator_dao.dart';
 import '../../core/database/daos/focus_dao.dart';
 import '../../core/database/daos/search_dao.dart';
 import '../../core/database/daos/sync_dao.dart';
 import '../../core/database/daos/tts_cache_dao.dart';
+import '../../core/storage/cache_eviction_service.dart';
 import '../../core/storage/file_vault.dart';
 
 final appDatabaseProvider = Provider<AppDatabase>((ref) {
@@ -22,6 +24,10 @@ final booksDaoProvider = Provider<BooksDao>((ref) {
 
 final annotationsDaoProvider = Provider<AnnotationsDao>((ref) {
   return ref.watch(appDatabaseProvider).annotationsDao;
+});
+
+final bookmarksDaoProvider = Provider<BookmarksDao>((ref) {
+  return ref.watch(appDatabaseProvider).bookmarksDao;
 });
 
 final searchDaoProvider = Provider<SearchDao>((ref) {
@@ -46,4 +52,12 @@ final syncDaoProvider = Provider<SyncDao>((ref) {
 
 final fileVaultProvider = Provider<FileVault>((ref) {
   return FileVault();
+});
+
+final cacheEvictionServiceProvider = Provider<CacheEvictionService>((ref) {
+  return CacheEvictionService(
+    fileVault: ref.watch(fileVaultProvider),
+    booksDao: ref.watch(booksDaoProvider),
+    ttsCacheDao: ref.watch(ttsCacheDaoProvider),
+  );
 });

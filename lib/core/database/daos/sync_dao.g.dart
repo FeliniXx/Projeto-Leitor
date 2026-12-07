@@ -9,6 +9,7 @@ mixin _$SyncDaoMixin on DatabaseAccessor<AppDatabase> {
       attachedDatabase.readingProgresses;
   $AnnotationsTable get annotations => attachedDatabase.annotations;
   $StickyNotesTable get stickyNotes => attachedDatabase.stickyNotes;
+  $BookmarksTable get bookmarks => attachedDatabase.bookmarks;
   $SyncQueueEntriesTable get syncQueueEntries =>
       attachedDatabase.syncQueueEntries;
   SyncDaoManager get managers => SyncDaoManager(this);
@@ -26,6 +27,8 @@ class SyncDaoManager {
       $$AnnotationsTableTableManager(_db.attachedDatabase, _db.annotations);
   $$StickyNotesTableTableManager get stickyNotes =>
       $$StickyNotesTableTableManager(_db.attachedDatabase, _db.stickyNotes);
+  $$BookmarksTableTableManager get bookmarks =>
+      $$BookmarksTableTableManager(_db.attachedDatabase, _db.bookmarks);
   $$SyncQueueEntriesTableTableManager get syncQueueEntries =>
       $$SyncQueueEntriesTableTableManager(
           _db.attachedDatabase, _db.syncQueueEntries);

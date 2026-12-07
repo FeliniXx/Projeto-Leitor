@@ -20,9 +20,15 @@ class TtsPageContent {
 typedef TtsPageContentLoader = Future<TtsPageContent?> Function(int pageNumber);
 
 /// Currently highlighted passage, painted over the PDF page being narrated.
+/// Scoped optionally to [bookId] so multi-document split screens never cross-highlight.
 class TtsHighlight {
-  const TtsHighlight({required this.pageNumber, required this.rects});
+  const TtsHighlight({
+    required this.pageNumber,
+    required this.rects,
+    this.bookId,
+  });
 
   final int pageNumber;
   final List<Rect> rects;
+  final String? bookId;
 }

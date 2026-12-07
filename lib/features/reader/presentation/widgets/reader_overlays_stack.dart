@@ -79,7 +79,10 @@ class _ReaderOverlaysStackState extends State<ReaderOverlaysStack> {
               return Stack(
                 fit: StackFit.expand,
                 children: [
-                  TtsHighlightOverlay(pageNumber: widget.pageNumber),
+                  TtsHighlightOverlay(
+                    bookId: widget.bookId,
+                    pageNumber: widget.pageNumber,
+                  ),
                   FutureBuilder<TextLineIndex>(
                     future: widget.lineIndexFuture,
                     builder: (context, lineSnap) {

@@ -13,6 +13,11 @@ class SyncBookDto {
     this.aiSummary,
     this.cloudProvider,
     this.cloudFileId,
+    this.seriesName,
+    this.seriesIndex,
+    this.isFavorite = false,
+    this.isToRead = false,
+    this.preferredTtsLanguage,
     required this.addedAt,
     required this.updatedAt,
     this.deletedAt,
@@ -28,6 +33,11 @@ class SyncBookDto {
   final String? aiSummary;
   final String? cloudProvider;
   final String? cloudFileId;
+  final String? seriesName;
+  final int? seriesIndex;
+  final bool isFavorite;
+  final bool isToRead;
+  final String? preferredTtsLanguage;
   final int addedAt;
   final int updatedAt;
   final int? deletedAt;
@@ -43,6 +53,11 @@ class SyncBookDto {
         'ai_summary': aiSummary,
         'cloud_provider': cloudProvider,
         'cloud_file_id': cloudFileId,
+        'series_name': seriesName,
+        'series_index': seriesIndex,
+        'is_favorite': isFavorite,
+        'is_to_read': isToRead,
+        'preferred_tts_language': preferredTtsLanguage,
         'added_at': addedAt,
         'updated_at': updatedAt,
         'deleted_at': deletedAt,
@@ -59,6 +74,11 @@ class SyncBookDto {
         aiSummary: j['ai_summary'] as String?,
         cloudProvider: j['cloud_provider'] as String?,
         cloudFileId: j['cloud_file_id'] as String?,
+        seriesName: j['series_name'] as String?,
+        seriesIndex: (j['series_index'] as num?)?.toInt(),
+        isFavorite: (j['is_favorite'] as bool?) ?? false,
+        isToRead: (j['is_to_read'] as bool?) ?? false,
+        preferredTtsLanguage: j['preferred_tts_language'] as String?,
         addedAt: (j['added_at'] as num).toInt(),
         updatedAt: (j['updated_at'] as num).toInt(),
         deletedAt: (j['deleted_at'] as num?)?.toInt(),
@@ -71,6 +91,8 @@ class SyncProgressDto {
     required this.currentPage,
     required this.furthestPage,
     required this.totalReadingSeconds,
+    this.lastTtsPage,
+    this.lastTtsSegmentIndex,
     required this.lastReadAt,
     required this.updatedAt,
   });
@@ -79,6 +101,8 @@ class SyncProgressDto {
   final int currentPage;
   final int furthestPage;
   final int totalReadingSeconds;
+  final int? lastTtsPage;
+  final int? lastTtsSegmentIndex;
   final int lastReadAt;
   final int updatedAt;
 
@@ -87,6 +111,8 @@ class SyncProgressDto {
         'current_page': currentPage,
         'furthest_page': furthestPage,
         'total_reading_seconds': totalReadingSeconds,
+        'last_tts_page': lastTtsPage,
+        'last_tts_segment_index': lastTtsSegmentIndex,
         'last_read_at': lastReadAt,
         'updated_at': updatedAt,
       };
@@ -96,6 +122,8 @@ class SyncProgressDto {
         currentPage: (j['current_page'] as num).toInt(),
         furthestPage: (j['furthest_page'] as num).toInt(),
         totalReadingSeconds: (j['total_reading_seconds'] as num).toInt(),
+        lastTtsPage: (j['last_tts_page'] as num?)?.toInt(),
+        lastTtsSegmentIndex: (j['last_tts_segment_index'] as num?)?.toInt(),
         lastReadAt: (j['last_read_at'] as num).toInt(),
         updatedAt: (j['updated_at'] as num).toInt(),
       );
@@ -235,6 +263,51 @@ class SyncStickyNoteDto {
       );
 }
 
+/// Serializable named bookmark record exchanged in delta bundles.
+class SyncBookmarkDto {
+  const SyncBookmarkDto({
+    required this.id,
+    required this.bookId,
+    required this.pageNumber,
+    required this.label,
+    this.note,
+    required this.createdAt,
+    required this.updatedAt,
+    this.deletedAt,
+  });
+
+  final String id;
+  final String bookId;
+  final int pageNumber;
+  final String label;
+  final String? note;
+  final int createdAt;
+  final int updatedAt;
+  final int? deletedAt;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'book_id': bookId,
+        'page_number': pageNumber,
+        'label': label,
+        'note': note,
+        'created_at': createdAt,
+        'updated_at': updatedAt,
+        'deleted_at': deletedAt,
+      };
+
+  factory SyncBookmarkDto.fromJson(Map<String, dynamic> j) => SyncBookmarkDto(
+        id: j['id'] as String,
+        bookId: j['book_id'] as String,
+        pageNumber: (j['page_number'] as num).toInt(),
+        label: j['label'] as String,
+        note: j['note'] as String?,
+        createdAt: (j['created_at'] as num).toInt(),
+        updatedAt: (j['updated_at'] as num).toInt(),
+        deletedAt: (j['deleted_at'] as num?)?.toInt(),
+      );
+}
+
 /// Compact incremental delta bundle stored in the cloud app folder as `.sync.json`.
 class SyncDeltaBundle {
   const SyncDeltaBundle({
@@ -244,6 +317,7 @@ class SyncDeltaBundle {
     this.progresses = const [],
     this.annotations = const [],
     this.stickyNotes = const [],
+    this.bookmarks = const [],
   });
 
   final String deviceId;
@@ -252,21 +326,24 @@ class SyncDeltaBundle {
   final List<SyncProgressDto> progresses;
   final List<SyncAnnotationDto> annotations;
   final List<SyncStickyNoteDto> stickyNotes;
+  final List<SyncBookmarkDto> bookmarks;
 
   bool get isEmpty =>
       books.isEmpty &&
       progresses.isEmpty &&
       annotations.isEmpty &&
-      stickyNotes.isEmpty;
+      stickyNotes.isEmpty &&
+      bookmarks.isEmpty;
 
   String toJsonString() => jsonEncode({
-        'v': 1,
+        'v': 2,
         'device_id': deviceId,
         'created_at': createdAtMs,
         'books': books.map((b) => b.toJson()).toList(),
         'progresses': progresses.map((p) => p.toJson()).toList(),
         'annotations': annotations.map((a) => a.toJson()).toList(),
         'sticky_notes': stickyNotes.map((n) => n.toJson()).toList(),
+        'bookmarks': bookmarks.map((b) => b.toJson()).toList(),
       });
 
   static SyncDeltaBundle fromJsonString(String raw) {
@@ -286,6 +363,9 @@ class SyncDeltaBundle {
       stickyNotes: ((m['sticky_notes'] as List?) ?? const [])
           .map((e) => SyncStickyNoteDto.fromJson(e as Map<String, dynamic>))
           .toList(growable: false),
+      bookmarks: ((m['bookmarks'] as List?) ?? const [])
+          .map((e) => SyncBookmarkDto.fromJson(e as Map<String, dynamic>))
+          .toList(growable: false),
     );
   }
 }
@@ -297,13 +377,19 @@ class SyncMergeReport {
     this.progressesMerged = 0,
     this.annotationsMerged = 0,
     this.stickyNotesMerged = 0,
+    this.bookmarksMerged = 0,
   });
 
   final int booksMerged;
   final int progressesMerged;
   final int annotationsMerged;
   final int stickyNotesMerged;
+  final int bookmarksMerged;
 
   int get totalMerged =>
-      booksMerged + progressesMerged + annotationsMerged + stickyNotesMerged;
+      booksMerged +
+      progressesMerged +
+      annotationsMerged +
+      stickyNotesMerged +
+      bookmarksMerged;
 }

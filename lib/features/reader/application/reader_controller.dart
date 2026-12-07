@@ -331,8 +331,9 @@ class ReaderController extends ChangeNotifier {
         currentPage: _currentPage,
         additionalSeconds: deltaSeconds > 0 ? deltaSeconds : 0,
       );
-    } on StateError {
-      // Ignore late flushes if the database was already closed during teardown.
+    } catch (_) {
+      // Ignore late flushes if the database was already closed during teardown
+      // (e.g. Drift wraps StateError in CouldNotRollBackException).
       if (!_disposed) rethrow;
     }
   }

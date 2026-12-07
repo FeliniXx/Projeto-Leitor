@@ -61,6 +61,12 @@ class Books extends Table {
       text().withDefault(const Constant('pending'))();
   TextColumn get cloudProvider => text().nullable()();
   TextColumn get cloudFileId => text().nullable()();
+  TextColumn get seriesName => text().nullable()();
+  IntColumn get seriesIndex => integer().nullable()();
+  BoolColumn get isFavorite => boolean().withDefault(const Constant(false))();
+  BoolColumn get isToRead => boolean().withDefault(const Constant(false))();
+  TextColumn get preferredTtsLanguage => text().nullable()();
+  BoolColumn get isDownloaded => boolean().withDefault(const Constant(true))();
   IntColumn get addedAt => integer()();
   IntColumn get updatedAt => integer()();
   IntColumn get deletedAt => integer().nullable()();
@@ -107,6 +113,8 @@ class ReadingProgresses extends Table {
       real().withDefault(const Constant(0.0))();
   IntColumn get totalReadingSeconds =>
       integer().withDefault(const Constant(0))();
+  IntColumn get lastTtsPage => integer().nullable()();
+  IntColumn get lastTtsSegmentIndex => integer().nullable()();
   IntColumn get lastReadAt => integer()();
   IntColumn get updatedAt => integer()();
 
@@ -237,4 +245,21 @@ class SyncQueueEntries extends Table {
   IntColumn get retryCount => integer().withDefault(const Constant(0))();
   TextColumn get lastError => text().nullable()();
   IntColumn get createdAt => integer()();
+}
+
+/// Named page bookmarks per book with soft delete for multi-device sync.
+@DataClassName('Bookmark')
+class Bookmarks extends Table {
+  TextColumn get id => text()();
+  TextColumn get bookId =>
+      text().references(Books, #id, onDelete: KeyAction.cascade)();
+  IntColumn get pageNumber => integer()();
+  TextColumn get label => text()();
+  TextColumn get note => text().nullable()();
+  IntColumn get createdAt => integer()();
+  IntColumn get updatedAt => integer()();
+  IntColumn get deletedAt => integer().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
 }

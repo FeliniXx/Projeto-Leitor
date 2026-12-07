@@ -38,6 +38,8 @@ class _TtsPlayerPanelState extends ConsumerState<TtsPlayerPanel> {
   late final TtsOrchestrator _orchestrator;
   TtsPageContent? _content;
   int _runToken = 0;
+  int? _lastSyncedTtsPage;
+  int? _lastSyncedTtsSegment;
 
   @override
   void initState() {
@@ -125,7 +127,28 @@ class _TtsPlayerPanelState extends ConsumerState<TtsPlayerPanel> {
       return;
     }
     final rects = content.highlightRectsFor(content.segments[state.segmentIndex]);
-    notifier.set(TtsHighlight(pageNumber: content.pageNumber, rects: rects));
+    notifier.set(
+      TtsHighlight(
+        bookId: widget.bookId,
+        pageNumber: content.pageNumber,
+        rects: rects,
+      ),
+    );
+    if (_lastSyncedTtsPage != content.pageNumber ||
+        _lastSyncedTtsSegment != state.segmentIndex) {
+      _lastSyncedTtsPage = content.pageNumber;
+      _lastSyncedTtsSegment = state.segmentIndex;
+      unawaited(
+        ref
+            .read(booksDaoProvider)
+            .updateTtsSyncPosition(
+              bookId: widget.bookId,
+              lastTtsPage: content.pageNumber,
+              lastTtsSegmentIndex: state.segmentIndex,
+            )
+            .catchError((Object _) {}),
+      );
+    }
   }
 
   Future<void> _togglePlay(TtsPlaybackState state) async {

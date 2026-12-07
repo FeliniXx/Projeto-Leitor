@@ -17,7 +17,7 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 
 ---
 
-## Status Atual — Níveis 0A a 6 (Concluídos)
+## Status Atual — Níveis 0A a 7 (Concluídos)
 
 - **Nível 0A & 0B (Fundação Offline-First):**
   - Drift (SQLite) + triggers **FTS5** (`document_chunks_fts`) + fila `sync_queue_entries` com compactação por `(entity_type, entity_id)`.
@@ -49,12 +49,16 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
   - `lib/core/platform/` (`PlatformChannels`, `FocusModeBridge`) e `lib/core/network/` (`NetworkReachabilityProbe`, `OAuth2PkceClient`, `SecureTokenStore`) consolidados.
   - Compactação automática em `sync_queue_entries` (`sync_queue_compactor.dart` e `SyncDao.compactQueue()`).
   - `BookReaderScreen` fatiado em `ReaderController`, `PdfViewportLayer`, `ReaderOverlaysStack` (isolado em `RepaintBoundary` para 60/120 Hz na S Pen) e `ReaderChrome`.
+- **Nível 7 (Drift Schema v2, Cache LRU & Multi-Documento):**
+  - Migração segura **Drift Schema v1 → v2** (`MigrationStrategy` + schema snapshots em `drift_schemas/`) adicionando tabela `bookmarks` (`BookmarksDao`), colunas de organização em `books` (`series_name`, `series_index`, `is_favorite`, `is_to_read`, `preferred_tts_language`, `is_downloaded`) e sincronia visual↔TTS em `reading_progresses` (`last_tts_page`, `last_tts_segment_index`), integrados ao `SyncDeltaBundle` v2 e `SyncDao`.
+  - Offload de PDF local (`ImportBookService.offloadLocalPdf`) preservando capa, progresso, marcadores, anotações e post-its, com reconexão automática via `file_hash` (SHA-256) ao reimportar.
+  - `CacheEvictionService` com política LRU + TTL (`maxTtsCacheBytes`, `maxPdfVaultBytes`, `protectedBookIds`) sobre `FileVault` e `tts_audio_caches`, além de limpeza manual.
+  - Multi-janela iPadOS (`UIApplicationSupportsMultipleScenes: true` no `Info.plist`) e modo **Multi-Documento / Tela Dividida** (`SplitBookReaderScreen`, `SplitReaderSessionNotifier`, `readerControllerProvider` isolado por `(paneId, bookId)` e `TtsHighlight` com escopo por `bookId`).
 
 ---
 
-## Roadmap Pós-Nível 6 (Próximos Marcos)
+## Roadmap Pós-Nível 7 (Próximos Marcos)
 
-- **Nível 7 — Evolução de Banco (Drift v2), Cache LRU & Suporte Multi-Documento:** migração segura v1 → v2 (`bookmarks`, séries, Favoritos, Para Ler, idioma TTS, sincronia leitura↔áudio), offload de PDF local preservando metadados/anotações com reconexão via `file_hash`, política LRU de cache e multi-janela/tela dividida (`UIApplicationSupportsMultipleScenes`).
 - **Nível 8 — Conforto Avançado em PDF, Robustez TTS & Sinergia com o Curador:** integração definitiva de TTS/Foco no leitor refatorado, corte de margens brancas, divisão de páginas duplas escaneadas, histórico de saltos, páginas restantes do capítulo, gesto lateral de brilho, dicionário ao toque + "Perguntar ao Curador" e anotação rápida em 1 toque no TTS.
 - **Nível 9 — Biblioteca Histórica Viva, Configurações & "Hey, Curador!":** abertura leve das portas da biblioteca (<1,5s com skip ao toque), Mesa de Leitura (`in_progress`) + prateleiras filtráveis ao fundo (botão e voz), `WakeWordEngine` offline (`"Hey, Curador!"` → `"Olá, como posso ajudar?"`) e Menu de Configurações completo.
 

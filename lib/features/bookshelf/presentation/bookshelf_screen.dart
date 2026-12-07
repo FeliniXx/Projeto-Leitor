@@ -42,9 +42,15 @@ class _BookshelfScreenState extends ConsumerState<BookshelfScreen> {
           await ref.read(importBookServiceProvider).importLocalPdf(File(path));
 
       if (!mounted) return;
-      final message = outcome.wasDuplicate
-          ? 'Este livro já está na sua estante.'
-          : 'Livro importado para a estante offline.';
+      final String message;
+      if (outcome.wasReconnected) {
+        message =
+            'PDF reconectado! Progresso, marcadores e anotações restaurados.';
+      } else if (outcome.wasDuplicate) {
+        message = 'Este livro já está na sua estante.';
+      } else {
+        message = 'Livro importado para a estante offline.';
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
       );
