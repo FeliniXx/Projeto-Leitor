@@ -10,8 +10,9 @@ import '../../../core/database/daos/annotations_dao.dart';
 import '../../../core/database/daos/books_dao.dart';
 import '../../../core/database/tables/tables.dart';
 import '../../annotations/domain/ink_stroke.dart';
-import '../../annotations/presentation/annotation_canvas_layer.dart';
-import '../domain/reader_color_filter.dart';
+import '../domain/chapter_progress_calculator.dart';
+import '../domain/navigation_jump_history.dart';
+import '../domain/pdf_page_crop_calculator.dart';
 
 /// Immutable snapshot of active S Pen / sticky-note tool settings so updates
 /// only rebuild the overlay layer and floating dock—never the PDF viewport.
@@ -77,11 +78,8 @@ class ReaderToolState {
 }
 
 /// Coordinates reader pagination, reading-time tracking, zoom/swipe locking,
-/// and S Pen annotation persistence without coupling to PDFium widgets.
-///
-/// High-frequency state (active S Pen drawing, zoom scale, tool colors/widths)
-/// lives in dedicated [ValueNotifier]s so ink strokes and tool changes never
-/// trigger rebuilds on the underlying PDF viewport.
+/// crop/split framing, jump history, chapter progress, edge brightness, and
+/// S Pen / TTS quick-annotation persistence without coupling to PDFium widgets.
 class ReaderController extends ChangeNotifier {
   ReaderController({
     required this.bookId,
@@ -89,28 +87,42 @@ class ReaderController extends ChangeNotifier {
     required int initialTotalPages,
     required BooksDao booksDao,
     required AnnotationsDao annotationsDao,
+    String? initialTtsLanguage,
+    this.initialTtsPage,
+    this.initialTtsSegmentIndex,
+    ValueChanged<double>? onPersistBrightness,
+    Duration brightnessDebounceDuration = const Duration(milliseconds: 500),
     Uuid? uuid,
     Duration progressDebounceDuration = const Duration(milliseconds: 600),
   })  : _booksDao = booksDao,
         _annotationsDao = annotationsDao,
+        _onPersistBrightness = onPersistBrightness,
+        _brightnessDebounceDuration = brightnessDebounceDuration,
         _uuid = uuid ?? const Uuid(),
         _progressDebounceDuration = progressDebounceDuration,
         _totalPages = initialTotalPages > 0 ? initialTotalPages : 1,
         _currentPage = initialPage.clamp(
           1,
           initialTotalPages > 0 ? initialTotalPages : 1,
-        ) {
+        ),
+        preferredTtsLanguage = ValueNotifier<String?>(initialTtsLanguage) {
     _sessionStopwatch.start();
   }
 
   final String bookId;
   final BooksDao _booksDao;
   final AnnotationsDao _annotationsDao;
+  final ValueChanged<double>? _onPersistBrightness;
+  final Duration _brightnessDebounceDuration;
   final Uuid _uuid;
   final Duration _progressDebounceDuration;
+  final int? initialTtsPage;
+  final int? initialTtsSegmentIndex;
 
   final Stopwatch _sessionStopwatch = Stopwatch();
+  final NavigationJumpHistory _jumpHistory = NavigationJumpHistory();
   Timer? _progressDebounce;
+  Timer? _brightnessDebounce;
   int _reportedSeconds = 0;
   bool _disposed = false;
 
@@ -127,6 +139,16 @@ class ReaderController extends ChangeNotifier {
   final ValueNotifier<bool?> doublePageOverrideNotifier =
       ValueNotifier<bool?>(null);
 
+  /// Nível 8 comfort, navigation, and TTS lock notifiers.
+  final ValueNotifier<CropConfig> cropConfig =
+      ValueNotifier<CropConfig>(const CropConfig());
+  final ValueNotifier<double> brightnessLevel = ValueNotifier<double>(1.0);
+  final ValueNotifier<NavigationJumpEntry?> backJumpTarget =
+      ValueNotifier<NavigationJumpEntry?>(null);
+  final ValueNotifier<List<ChapterOutlineEntry>> outlineEntries =
+      ValueNotifier<List<ChapterOutlineEntry>>(const []);
+  final ValueNotifier<String?> preferredTtsLanguage;
+
   int _currentPage;
   int _totalPages;
   bool _showOverlay = true;
@@ -140,6 +162,13 @@ class ReaderController extends ChangeNotifier {
   bool? get doublePageOverride => doublePageOverrideNotifier.value;
   bool get isAnnotating => toolState.value.toolMode != AnnotationToolMode.navigate;
 
+  ChapterProgress? get currentChapterProgress =>
+      ChapterProgressCalculator.forPage(
+        currentPage: _currentPage,
+        totalPages: _totalPages,
+        outline: outlineEntries.value,
+      );
+
   /// Synchronizes document page count once the PDF metadata is loaded.
   void syncTotalPages(int total) {
     final normalized = total > 0 ? total : 1;
@@ -151,7 +180,10 @@ class ReaderController extends ChangeNotifier {
     }
   }
 
+  /// Automatically adapts single-page (portrait) ↔ double-page (landscape tablet),
+  /// forcing single-column mode when double-scanned page splitting is active.
   bool resolveDoublePage(BoxConstraints constraints) {
+    if (cropConfig.value.splitDoubleScannedPages) return false;
     final override = doublePageOverrideNotifier.value;
     if (override != null) return override;
     return constraints.maxWidth >= 760 &&
@@ -169,32 +201,101 @@ class ReaderController extends ChangeNotifier {
     }
   }
 
+  void recordJump({
+    required int fromPage,
+    required int toPage,
+    required String source,
+  }) {
+    _jumpHistory.recordJump(fromPage: fromPage, toPage: toPage, source: source);
+    backJumpTarget.value = _jumpHistory.peek;
+  }
+
+  int? popJumpBack() {
+    final entry = _jumpHistory.popBack();
+    backJumpTarget.value = _jumpHistory.peek;
+    return entry?.pageNumber;
+  }
+
+  void setOutline(List<ChapterOutlineEntry> entries) {
+    outlineEntries.value = List<ChapterOutlineEntry>.unmodifiable(entries);
+    if (!_disposed) notifyListeners();
+  }
+
+  void toggleAutoCropMargins() {
+    final current = cropConfig.value;
+    cropConfig.value =
+        current.copyWith(autoCropMargins: !current.autoCropMargins);
+  }
+
+  void setCropPaddingRatio(double ratio) {
+    cropConfig.value = cropConfig.value.copyWith(paddingRatio: ratio);
+  }
+
+  void toggleSplitDoubleScannedPages() {
+    final current = cropConfig.value;
+    cropConfig.value = current.copyWith(
+      splitDoubleScannedPages: !current.splitDoubleScannedPages,
+    );
+    if (!_disposed) notifyListeners();
+  }
+
+  void setBrightness(double value) {
+    final clamped = value.clamp(0.2, 1.0);
+    if ((clamped - brightnessLevel.value).abs() < 0.005) return;
+    brightnessLevel.value = clamped;
+    _brightnessDebounce?.cancel();
+    if (_onPersistBrightness != null) {
+      _brightnessDebounce = Timer(_brightnessDebounceDuration, () {
+        if (!_disposed) {
+          _onPersistBrightness(brightnessLevel.value);
+        }
+      });
+    }
+  }
+
+  Future<void> setPreferredTtsLanguage(String? language) async {
+    final clean = (language == null || language.trim().isEmpty)
+        ? null
+        : language.trim();
+    preferredTtsLanguage.value = clean;
+    await _booksDao.updateBookOrganization(
+      bookId: bookId,
+      preferredTtsLanguage: clean,
+      clearPreferredTtsLanguage: clean == null,
+    );
+  }
+
   int computeSpreadIndexForPage(int pageNumber, {required bool isDoublePage}) {
-    final clamped = pageNumber.clamp(1, _totalPages);
-    return ReaderSpreadHelper.spreadIndexForPage(
-      pageNumber: clamped,
+    return PdfPageCropCalculator.spreadIndexForPage(
+      pageNumber: pageNumber,
       totalPages: _totalPages,
       isDoublePage: isDoublePage,
+      splitDoubleScannedPages: cropConfig.value.splitDoubleScannedPages,
     );
   }
 
   int? pageForSpreadStep(int delta, {required bool isDoublePage}) {
-    final spreadCount = ReaderSpreadHelper.spreadCount(
+    final split = cropConfig.value.splitDoubleScannedPages;
+    final spreadCount = PdfPageCropCalculator.spreadCount(
       totalPages: _totalPages,
       isDoublePage: isDoublePage,
+      splitDoubleScannedPages: split,
     );
-    final currentSpread = ReaderSpreadHelper.spreadIndexForPage(
+    if (spreadCount <= 0) return null;
+    final currentSpread = PdfPageCropCalculator.spreadIndexForPage(
       pageNumber: _currentPage,
       totalPages: _totalPages,
       isDoublePage: isDoublePage,
+      splitDoubleScannedPages: split,
     );
     final nextSpread = (currentSpread + delta).clamp(0, spreadCount - 1);
-    final nextPages = ReaderSpreadHelper.pagesForSpread(
+    final slots = PdfPageCropCalculator.slotsForSpread(
       spreadIndex: nextSpread,
       totalPages: _totalPages,
       isDoublePage: isDoublePage,
+      splitDoubleScannedPages: split,
     );
-    return nextPages.isEmpty ? null : nextPages.first;
+    return slots.isEmpty ? null : slots.first.pageNumber;
   }
 
   void updateZoom(double nextScale) {
@@ -332,8 +433,7 @@ class ReaderController extends ChangeNotifier {
         additionalSeconds: deltaSeconds > 0 ? deltaSeconds : 0,
       );
     } catch (_) {
-      // Ignore late flushes if the database was already closed during teardown
-      // (e.g. Drift wraps StateError in CouldNotRollBackException).
+      // Ignore late flushes if the database was already closed during teardown.
       if (!_disposed) rethrow;
     }
   }
@@ -386,6 +486,56 @@ class ReaderController extends ChangeNotifier {
         updatedAt: now,
       ),
     );
+  }
+
+  /// Creates a persistent magnetic highlight directly from an active TTS passage.
+  Future<void> commitTtsSegmentHighlight(
+    int pageNumber,
+    List<Rect> rects,
+    String extractedText,
+  ) async {
+    if (rects.isEmpty) return;
+    await commitMagneticHighlight(
+      pageNumber,
+      MagneticHighlightGeometry(
+        normalizedRects: rects,
+        colorHex: toolState.value.highlightColorHex,
+        extractedText: extractedText.trim().isEmpty ? null : extractedText.trim(),
+      ),
+    );
+  }
+
+  /// Creates a sticky note anchored beside the currently narrated TTS passage.
+  Future<void> createStickyNoteForTtsSegment(
+    int pageNumber,
+    List<Rect> rects,
+    String excerpt,
+  ) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final id = _uuid.v4();
+    final anchor = rects.isNotEmpty
+        ? Offset(
+            (rects.first.right + 0.02).clamp(0.05, 0.92),
+            rects.first.top.clamp(0.05, 0.92),
+          )
+        : const Offset(0.84, 0.14);
+
+    await _annotationsDao.insertStickyNote(
+      StickyNotesCompanion.insert(
+        id: id,
+        bookId: bookId,
+        pageNumber: pageNumber,
+        relX: anchor.dx,
+        relY: anchor.dy,
+        colorHex: '#FFF3A8',
+        content: excerpt.trim(),
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    if (!_disposed) {
+      toolState.value = toolState.value.copyWith(newlyCreatedNoteId: id);
+    }
   }
 
   Future<void> eraseAtNormalized(
@@ -443,6 +593,7 @@ class ReaderController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _progressDebounce?.cancel();
+    _brightnessDebounce?.cancel();
     _sessionStopwatch.stop();
     unawaited(flushProgress(forceImmediate: true));
     isActivelyDrawing.dispose();
@@ -453,6 +604,11 @@ class ReaderController extends ChangeNotifier {
     isNavigateMode.dispose();
     colorProfileNotifier.dispose();
     doublePageOverrideNotifier.dispose();
+    cropConfig.dispose();
+    brightnessLevel.dispose();
+    backJumpTarget.dispose();
+    outlineEntries.dispose();
+    preferredTtsLanguage.dispose();
     super.dispose();
   }
 }

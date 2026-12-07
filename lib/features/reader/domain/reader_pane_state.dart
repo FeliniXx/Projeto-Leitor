@@ -8,12 +8,18 @@ class ReaderPaneKey {
     required this.bookId,
     this.initialPage = 1,
     this.initialTotalPages = 1,
+    this.initialTtsLanguage,
+    this.initialTtsPage,
+    this.initialTtsSegmentIndex,
   });
 
   final String paneId;
   final String bookId;
   final int initialPage;
   final int initialTotalPages;
+  final String? initialTtsLanguage;
+  final int? initialTtsPage;
+  final int? initialTtsSegmentIndex;
 
   @override
   bool operator ==(Object other) {

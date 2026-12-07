@@ -7,17 +7,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:projeto_leitor/core/database/app_database.dart';
 import 'package:projeto_leitor/features/annotations/domain/text_line_index.dart';
 import 'package:projeto_leitor/features/tts_audio/domain/tts_orchestrator.dart';
+import 'package:projeto_leitor/features/tts_audio/domain/tts_page_content.dart';
 import 'package:projeto_leitor/features/tts_audio/domain/tts_ports.dart';
 import 'package:projeto_leitor/features/tts_audio/domain/tts_segmenter.dart';
 
 class _FakeNativeSpeech implements NativeSpeechEngine {
   final List<String> spoken = [];
+  final List<String?> spokenLanguages = [];
   Completer<void>? _active;
   bool autoComplete = true;
 
   @override
-  Future<void> speak(String text, {double rate = 1.0}) async {
+  Future<void> speak(
+    String text, {
+    double rate = 1.0,
+    String? language,
+  }) async {
     spoken.add(text);
+    spokenLanguages.add(language);
     if (autoComplete) return;
     _active = Completer<void>();
     return _active!.future;
@@ -394,6 +401,56 @@ void main() {
       final rows = await db.ttsCacheDao.listLeastRecentlyUsed();
       expect(rows, hasLength(1));
       expect(await File(rows.single.localAudioPath).exists(), isTrue);
+
+      await orch.dispose();
+    });
+
+    test('coalesces abbreviations and decimal numbers without splitting', () {
+      const segmenter = TtsSegmenter(maxChars: 120, minChars: 10);
+      final segments = segmenter.split(
+        'Dr. Silva analisou a Fig. 2 na p. 42 com fator 3.14 neste estudo. '
+        'Depois concluiu o capítulo.',
+      );
+      expect(segments, hasLength(2));
+      expect(
+        segments.first.text,
+        'Dr. Silva analisou a Fig. 2 na p. 42 com fator 3.14 neste estudo.',
+      );
+      expect(segments.last.text, 'Depois concluiu o capítulo.');
+    });
+
+    test('playContinuous advances smoothly across pages and passes language lock',
+        () async {
+      final orch = buildOrchestrator();
+      final loadedPages = <int>[];
+
+      await orch.playContinuous(
+        bookId: 'book-cont',
+        startPage: 1,
+        totalPages: 3,
+        voice: const TtsVoiceSelection.native(language: 'en-US'),
+        onPageLoaded: (c) => loadedPages.add(c.pageNumber),
+        loader: (page) async => TtsPageContent(
+          pageNumber: page,
+          segments: [
+            TtsSegment(
+              index: 0,
+              start: 0,
+              end: 18,
+              text: 'Sentence on page $page.',
+            ),
+          ],
+          highlightRectsFor: (_) => const [],
+        ),
+      );
+
+      expect(
+        native.spoken,
+        ['Sentence on page 1.', 'Sentence on page 2.', 'Sentence on page 3.'],
+      );
+      expect(native.spokenLanguages, ['en-US', 'en-US', 'en-US']);
+      expect(loadedPages, [1, 2, 3]);
+      expect(orch.state.status, TtsPlaybackStatus.completed);
 
       await orch.dispose();
     });

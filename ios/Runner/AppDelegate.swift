@@ -67,9 +67,11 @@ final class TtsPlaybackBridge: NSObject, AVSpeechSynthesizerDelegate, AVAudioPla
         return
       }
       let rate = (args["rate"] as? Double) ?? 1.0
+      let rawLang = (args["language"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+      let langTag = (rawLang?.isEmpty == false) ? rawLang! : "pt-BR"
       activateSession()
       let utterance = AVSpeechUtterance(string: text)
-      utterance.voice = AVSpeechSynthesisVoice(language: "pt-BR")
+      utterance.voice = AVSpeechSynthesisVoice(language: langTag) ?? AVSpeechSynthesisVoice(language: "pt-BR")
       let base = AVSpeechUtteranceDefaultSpeechRate
       utterance.rate = Float(min(max(Double(base) * rate, Double(AVSpeechUtteranceMinimumSpeechRate)),
                                  Double(AVSpeechUtteranceMaximumSpeechRate)))

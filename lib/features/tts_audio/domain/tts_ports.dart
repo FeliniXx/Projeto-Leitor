@@ -10,7 +10,7 @@ import '../../../core/platform/platform_channels.dart';
 /// Speaks text with the OS TTS engine (offline, free). Completes when the
 /// utterance finishes **or** is stopped via [stop].
 abstract class NativeSpeechEngine {
-  Future<void> speak(String text, {double rate = 1.0});
+  Future<void> speak(String text, {double rate = 1.0, String? language});
   Future<void> stop();
 }
 
@@ -148,14 +148,24 @@ class MethodChannelTtsBridge implements NativeSpeechEngine, NowPlayingSink {
   }
 
   @override
-  Future<void> speak(String text, {double rate = 1.0}) async {
+  Future<void> speak(
+    String text, {
+    double rate = 1.0,
+    String? language,
+  }) async {
     final id = _nextId++;
     final completer = Completer<void>();
     _speaking[id] = completer;
     try {
       await _channel.invokeMethod<void>(
         'speak',
-        {'id': id, 'text': text, 'rate': rate},
+        {
+          'id': id,
+          'text': text,
+          'rate': rate,
+          if (language != null && language.trim().isNotEmpty)
+            'language': language.trim(),
+        },
       );
     } catch (e) {
       _speaking.remove(id);

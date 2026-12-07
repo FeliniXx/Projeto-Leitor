@@ -75,7 +75,8 @@ class TtsPlaybackPlugin(
                 val id = call.argument<Int>("id") ?: 0
                 val text = call.argument<String>("text") ?: ""
                 val rate = (call.argument<Double>("rate") ?: 1.0).toFloat()
-                speak(id, text, rate)
+                val language = call.argument<String>("language")
+                speak(id, text, rate, language)
                 result.success(null)
             }
 
@@ -124,13 +125,17 @@ class TtsPlaybackPlugin(
         }
     }
 
-    private fun speak(id: Int, text: String, rate: Float) {
+    private fun speak(id: Int, text: String, rate: Float, language: String?) {
         val run = {
             val engine = tts!!
             engine.setSpeechRate(rate)
-            val ptBr = Locale("pt", "BR")
-            if (engine.isLanguageAvailable(ptBr) >= TextToSpeech.LANG_AVAILABLE) {
-                engine.language = ptBr
+            val targetLocale = if (!language.isNullOrBlank()) {
+                Locale.forLanguageTag(language.trim())
+            } else {
+                Locale("pt", "BR")
+            }
+            if (engine.isLanguageAvailable(targetLocale) >= TextToSpeech.LANG_AVAILABLE) {
+                engine.language = targetLocale
             }
             requestFocus()
             engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id.toString())

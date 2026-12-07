@@ -3,7 +3,6 @@ import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:projeto_leitor/core/database/app_database.dart';
 import 'package:projeto_leitor/core/database/daos/books_dao.dart';
-import 'package:projeto_leitor/core/database/tables/tables.dart';
 
 import 'generated_migrations/schema.dart';
 

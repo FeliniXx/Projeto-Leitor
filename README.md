@@ -17,7 +17,7 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 
 ---
 
-## Status Atual — Níveis 0A a 7 (Concluídos)
+## Status Atual — Níveis 0A a 8 (Concluídos)
 
 - **Nível 0A & 0B (Fundação Offline-First):**
   - Drift (SQLite) + triggers **FTS5** (`document_chunks_fts`) + fila `sync_queue_entries` com compactação por `(entity_type, entity_id)`.
@@ -54,12 +54,18 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
   - Offload de PDF local (`ImportBookService.offloadLocalPdf`) preservando capa, progresso, marcadores, anotações e post-its, com reconexão automática via `file_hash` (SHA-256) ao reimportar.
   - `CacheEvictionService` com política LRU + TTL (`maxTtsCacheBytes`, `maxPdfVaultBytes`, `protectedBookIds`) sobre `FileVault` e `tts_audio_caches`, além de limpeza manual.
   - Multi-janela iPadOS (`UIApplicationSupportsMultipleScenes: true` no `Info.plist`) e modo **Multi-Documento / Tela Dividida** (`SplitBookReaderScreen`, `SplitReaderSessionNotifier`, `readerControllerProvider` isolado por `(paneId, bookId)` e `TtsHighlight` com escopo por `bookId`).
+- **Nível 8 (Conforto Avançado em PDF, Robustez TTS & Sinergia com o Curador):**
+  - Integração definitiva de `TtsPlayerPanel`, `TtsHighlightOverlay` e `FocusSessionSheet` no `BookReaderScreen` refatorado (`ReaderChrome`, `ReaderOverlaysStack`, `ReaderController`).
+  - Corte automático de margens brancas com margem ajustável e divisão de páginas duplas escaneadas em coluna única (`PdfPageCropCalculator`, `PdfCroppedPageFrame`), preservando coordenadas `[0..1]` da S Pen e post-its.
+  - Histórico de saltos (`NavigationJumpHistory` + chip flutuante *"Voltar p. X"*) e indicador de páginas restantes no capítulo via TOC (`ChapterProgressCalculator`).
+  - Gesto lateral de brilho somente por toque (`EdgeBrightnessGesture`, sem conflitar com S Pen ou swipe de página) e adaptação retrato (1 página) ↔ paisagem tablet (2 páginas).
+  - Dicionário instantâneo offline (`OfflineDictionary`) + *"Perguntar ao Curador"* contextual (`WordLookupSheet`) utilizando o tom salvo em `curator_profiles` e trechos indexados do livro.
+  - Refinamento do TTS (`TtsSegmenter`, `TtsOrchestrator.playContinuous`, `TtsPlaybackPlugin.kt`, `AppDelegate.swift`): narração contínua multipágina com prefetch paralelo, trava de idioma por livro, sincronia bidirecional com debounce e captura de destaque/post-it em 1 toque.
 
 ---
 
-## Roadmap Pós-Nível 7 (Próximos Marcos)
+## Roadmap Pós-Nível 8 (Próximo Marco)
 
-- **Nível 8 — Conforto Avançado em PDF, Robustez TTS & Sinergia com o Curador:** integração definitiva de TTS/Foco no leitor refatorado, corte de margens brancas, divisão de páginas duplas escaneadas, histórico de saltos, páginas restantes do capítulo, gesto lateral de brilho, dicionário ao toque + "Perguntar ao Curador" e anotação rápida em 1 toque no TTS.
 - **Nível 9 — Biblioteca Histórica Viva, Configurações & "Hey, Curador!":** abertura leve das portas da biblioteca (<1,5s com skip ao toque), Mesa de Leitura (`in_progress`) + prateleiras filtráveis ao fundo (botão e voz), `WakeWordEngine` offline (`"Hey, Curador!"` → `"Olá, como posso ajudar?"`) e Menu de Configurações completo.
 
 ---

@@ -43,6 +43,12 @@ class TtsSegmenter {
     r'[^.!?…]+(?:[.!?…]+["”’)\]]*|$)',
     dotAll: true,
   );
+  static final RegExp _abbreviationEnding = RegExp(
+    r'(?:^|\s)(?:dr|dra|sr|sra|prof|profa|fig|cap|art|vol|ed|obs|ex|etc|vs|pp|p|n|nr|tel|ref|e\.g|i\.e)\.$',
+    caseSensitive: false,
+  );
+  static final RegExp _decimalTail = RegExp(r'\d\.$');
+  static final RegExp _digitLead = RegExp(r'^\s*\d');
 
   List<TtsSegment> split(String fullText) {
     final ranges = <(int, int)>[];
@@ -102,8 +108,14 @@ class TtsSegmenter {
         curStart = sStart;
         curEnd = sEnd;
       } else {
-        final curLen = full.substring(curStart!, curEnd!).trim().length;
-        if (curLen < minChars) {
+        final curTrimmed = full.substring(curStart!, curEnd!).trim();
+        final curLen = curTrimmed.length;
+        final nextSlice = full.substring(sStart, sEnd);
+        final isAbbreviation = _abbreviationEnding.hasMatch(curTrimmed);
+        final isDecimalBreak =
+            _decimalTail.hasMatch(curTrimmed) && _digitLead.hasMatch(nextSlice);
+
+        if (curLen < minChars || isAbbreviation || isDecimalBreak) {
           curEnd = sEnd;
         } else {
           flush();
@@ -151,9 +163,14 @@ class TtsCacheKey {
     required String text,
     required String voiceProfileId,
     required double speed,
+    String? language,
   }) {
     final normalized = text.replaceAll(RegExp(r'\s+'), ' ').trim();
-    final payload = '$normalized|$voiceProfileId|${speed.toStringAsFixed(2)}';
+    final langPart = (language != null && language.trim().isNotEmpty)
+        ? '|${language.trim()}'
+        : '';
+    final payload =
+        '$normalized|$voiceProfileId|${speed.toStringAsFixed(2)}$langPart';
     return sha256.convert(utf8.encode(payload)).toString();
   }
 }

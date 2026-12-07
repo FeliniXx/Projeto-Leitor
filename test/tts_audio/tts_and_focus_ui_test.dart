@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,7 +22,7 @@ class _HoldSpeechEngine implements NativeSpeechEngine {
   Completer<void>? _active;
 
   @override
-  Future<void> speak(String text, {double rate = 1.0}) {
+  Future<void> speak(String text, {double rate = 1.0, String? language}) {
     _active = Completer<void>();
     return _active!.future;
   }
@@ -235,5 +236,108 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 10));
+  });
+
+  testWidgets(
+      'TtsPlayerPanel supports 1-tap Highlight/Sticky capture and debounced progress sync',
+      (tester) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.booksDao.insertImportedBook(
+      book: BooksCompanion.insert(
+        id: 'b-sync',
+        title: 'Livro Narração',
+        fileHash: 'hash-sync',
+        spineColorHex: '#5A3A28',
+        pageCount: const Value(5),
+        addedAt: now,
+        updatedAt: now,
+      ),
+    );
+
+    final orchestrator = TtsOrchestrator(
+      cacheDao: db.ttsCacheDao,
+      nativeEngine: _HoldSpeechEngine(),
+      filePlayer: _NoopFilePlayer(),
+      cacheDirectory: () async => tempDir,
+      isOnline: () async => false,
+      cloneClient: () => _DummyClone(),
+    );
+
+    final pageContent = TtsPageContent(
+      pageNumber: 2,
+      segments: const [
+        TtsSegment(index: 0, start: 0, end: 22, text: 'Trecho importante aqui.'),
+      ],
+      highlightRectsFor: (_) => const [Rect.fromLTRB(0.1, 0.2, 0.8, 0.25)],
+    );
+
+    (int page, List<Rect> rects, String text)? highlighted;
+    (int page, List<Rect> rects, String excerpt)? stickyCreated;
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          ttsOrchestratorProvider.overrideWithValue(orchestrator),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: TtsPlayerPanel(
+              bookId: 'b-sync',
+              bookTitle: 'Livro Narração',
+              currentPage: 2,
+              totalPages: 5,
+              syncDebounceDuration: const Duration(milliseconds: 60),
+              loader: (_) async => pageContent,
+              onPageChanged: (_) {},
+              onHighlightCurrentSegment: (page, rects, text) async {
+                highlighted = (page, rects, text);
+              },
+              onCreateStickyForCurrentSegment: (page, rects, excerpt) async {
+                stickyCreated = (page, rects, excerpt);
+              },
+              onClose: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Ouvir'));
+    await tester.pump();
+    // Advance FakeAsync past the 60ms sync debounce timer, then let Drift SQLite IO finish.
+    await tester.pump(const Duration(milliseconds: 80));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 40)),
+    );
+    await tester.pump();
+
+    // Debounced TTS position sync persisted (page=2, segmentIndex=0).
+    final progress = await (db.select(db.readingProgresses)
+          ..where((t) => t.bookId.equals('b-sync')))
+        .getSingleOrNull();
+    expect(progress?.lastTtsPage, 2);
+    expect(progress?.lastTtsSegmentIndex, 0);
+
+    // 1-tap Highlight button triggers callback with active segment rects & text.
+    await tester.tap(find.byTooltip('Destacar trecho narrado'));
+    await tester.pump();
+    expect(highlighted, isNotNull);
+    expect(highlighted!.$1, 2);
+    expect(highlighted!.$3, 'Trecho importante aqui.');
+
+    // 1-tap Sticky Note button triggers callback with excerpt.
+    await tester.tap(find.byTooltip('Criar post-it do trecho narrado'));
+    await tester.pump();
+    expect(stickyCreated, isNotNull);
+    expect(stickyCreated!.$1, 2);
+    expect(stickyCreated!.$3, 'Trecho importante aqui.');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 25)),
+    );
+    await orchestrator.dispose();
   });
 }

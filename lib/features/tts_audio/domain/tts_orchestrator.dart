@@ -1,11 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../../../core/database/app_database.dart';
 import '../../../core/database/daos/tts_cache_dao.dart';
+import 'tts_page_content.dart';
 import 'tts_ports.dart';
 import 'tts_segmenter.dart';
 
@@ -24,19 +25,23 @@ enum TtsAudioSource {
 }
 
 class TtsVoiceSelection {
-  const TtsVoiceSelection.native({this.speed = 1.0})
+  const TtsVoiceSelection.native({this.speed = 1.0, this.language})
       : cloned = false,
         voiceProfileId = 'native';
 
   const TtsVoiceSelection.cloned({
     required String voiceId,
     this.speed = 1.0,
+    this.language,
   })  : cloned = true,
         voiceProfileId = voiceId;
 
   final bool cloned;
   final String voiceProfileId;
   final double speed;
+
+  /// Optional BCP-47 language lock per book (e.g., `pt-BR`, `en-US`, `es-ES`).
+  final String? language;
 }
 
 class TtsPlaybackState {
@@ -131,6 +136,7 @@ class TtsOrchestrator {
   int _pageNumber = 0;
   String _title = '';
   TtsVoiceSelection _voice = const TtsVoiceSelection.native();
+  TtsPageContent? _currentPageContent;
   final Map<String, Future<String>> _inFlight = {};
 
   /// Cloud synthesis requests issued (each one is billed by the provider).
@@ -143,6 +149,9 @@ class TtsOrchestrator {
   int cacheHits = 0;
 
   TtsPlaybackState get state => _state;
+  TtsPageContent? get currentPageContent => _currentPageContent;
+  TtsSegment? get currentSegment =>
+      (_index >= 0 && _index < _segments.length) ? _segments[_index] : null;
 
   Stream<TtsPlaybackState> get states async* {
     yield _state;
@@ -168,8 +177,8 @@ class TtsOrchestrator {
 
   bool _isCurrent(int gen) => gen == _generation;
 
-  /// Narrates [segments] starting at [startIndex]. Completes when the page
-  /// finishes, is stopped, or fails.
+  /// Narrates [segments] on a single page starting at [startIndex]. Completes
+  /// when the page finishes, is stopped, or fails.
   Future<void> play({
     required String bookId,
     required int pageNumber,
@@ -183,6 +192,7 @@ class TtsOrchestrator {
     _bookId = bookId;
     _pageNumber = pageNumber;
     _segments = segments;
+    _currentPageContent = null;
     _voice = voice;
     _title = title;
     _index = startIndex.clamp(0, segments.isEmpty ? 0 : segments.length - 1);
@@ -193,7 +203,88 @@ class TtsOrchestrator {
       _emit(TtsPlaybackStatus.completed);
       return;
     }
-    await _run(gen);
+    final completed = await _runPageLoop(gen);
+    if (completed && _isCurrent(gen)) {
+      _emit(TtsPlaybackStatus.completed);
+      await _nowPlaying?.update(title: _title, subtitle: '', playing: false);
+    }
+  }
+
+  /// Continuously narrates pages from [startPage] through [totalPages],
+  /// pre-loading the next page in parallel so page turns stay gapless.
+  Future<void> playContinuous({
+    required String bookId,
+    required int startPage,
+    required int totalPages,
+    required TtsPageContentLoader loader,
+    required TtsVoiceSelection voice,
+    int startSegmentIndex = 0,
+    String title = '',
+    ValueChanged<TtsPageContent>? onPageLoaded,
+    int maxConsecutiveEmptyPages = 3,
+  }) async {
+    await _halt();
+    final gen = ++_generation;
+    _bookId = bookId;
+    _voice = voice;
+    _title = title;
+
+    var page = startPage < 1 ? 1 : startPage;
+    var emptyPages = 0;
+    Future<TtsPageContent?>? prefetchedNext =
+        page <= totalPages ? loader(page) : null;
+    var isFirstPage = true;
+
+    while (_isCurrent(gen) && page <= totalPages) {
+      final content = await (prefetchedNext ?? loader(page));
+      prefetchedNext = null;
+      if (!_isCurrent(gen)) return;
+
+      if (content == null || content.segments.isEmpty) {
+        if (++emptyPages >= maxConsecutiveEmptyPages) {
+          _currentPageContent = null;
+          _emit(
+            TtsPlaybackStatus.completed,
+            message: 'Sem texto narrável nas próximas páginas.',
+          );
+          await _nowPlaying?.update(title: _title, subtitle: '', playing: false);
+          return;
+        }
+        page++;
+        if (page <= totalPages) {
+          prefetchedNext = loader(page);
+        }
+        continue;
+      }
+
+      emptyPages = 0;
+      _pageNumber = content.pageNumber;
+      _segments = content.segments;
+      _currentPageContent = content;
+      _index = isFirstPage
+          ? startSegmentIndex.clamp(0, content.segments.length - 1)
+          : 0;
+      isFirstPage = false;
+      _jumpTo = null;
+      _paused = false;
+
+      onPageLoaded?.call(content);
+
+      final nextPage = page + 1;
+      if (nextPage <= totalPages) {
+        prefetchedNext = loader(nextPage);
+      }
+
+      final completedPage = await _runPageLoop(gen);
+      if (!_isCurrent(gen) || !completedPage) return;
+      page++;
+    }
+
+    if (_isCurrent(gen)) {
+      _currentPageContent = null;
+      _emit(TtsPlaybackStatus.completed);
+      await _nowPlaying?.update(title: _title, subtitle: '', playing: false);
+    }
   }
 
   Future<void> _halt() async {
@@ -213,6 +304,7 @@ class TtsOrchestrator {
     _paused = false;
     _nativeInterrupted = false;
     _jumpTo = null;
+    _currentPageContent = null;
     final signal = _resumeSignal;
     _resumeSignal = null;
     if (signal != null && !signal.isCompleted) signal.complete();
@@ -293,14 +385,14 @@ class TtsOrchestrator {
 
   String _subtitle() => 'Página $_pageNumber · trecho ${_index + 1}/${_segments.length}';
 
-  Future<void> _run(int gen) async {
+  Future<bool> _runPageLoop(int gen) async {
     while (_isCurrent(gen) && _index < _segments.length) {
       final i = _index;
       final segment = _segments[i];
       _emit(TtsPlaybackStatus.loading);
 
       final resolved = await _resolve(segment);
-      if (!_isCurrent(gen)) return;
+      if (!_isCurrent(gen)) return false;
 
       _activeSource = resolved.source;
       _prefetchFrom(i + 1);
@@ -317,23 +409,27 @@ class TtsOrchestrator {
       try {
         await _playResolved(resolved, segment);
       } catch (_) {
-        if (!_isCurrent(gen)) return;
+        if (!_isCurrent(gen)) return false;
         if (resolved.source != TtsAudioSource.native) {
           // Corrupt cache file / player error: degrade to native voice.
           try {
             _activeSource = TtsAudioSource.native;
             _emit(TtsPlaybackStatus.playing, source: TtsAudioSource.native);
-            await _native.speak(segment.text, rate: _voice.speed);
+            await _native.speak(
+              segment.text,
+              rate: _voice.speed,
+              language: _voice.language,
+            );
           } catch (e) {
             _emit(TtsPlaybackStatus.error, message: 'Falha no áudio: $e');
-            return;
+            return false;
           }
         } else {
           _emit(TtsPlaybackStatus.error, message: 'Falha no TTS nativo.');
-          return;
+          return false;
         }
       }
-      if (!_isCurrent(gen)) return;
+      if (!_isCurrent(gen)) return false;
 
       if (_jumpTo != null) {
         _index = _jumpTo!;
@@ -350,7 +446,7 @@ class TtsOrchestrator {
           final signal = Completer<void>();
           _resumeSignal = signal;
           await signal.future;
-          if (!_isCurrent(gen)) return;
+          if (!_isCurrent(gen)) return false;
           if (_jumpTo != null) {
             _index = _jumpTo!;
             _jumpTo = null;
@@ -362,21 +458,23 @@ class TtsOrchestrator {
       _index = i + 1;
     }
 
-    if (_isCurrent(gen)) {
-      _emit(TtsPlaybackStatus.completed);
-      await _nowPlaying?.update(title: _title, subtitle: '', playing: false);
-    }
+    return _isCurrent(gen);
   }
 
   Future<void> _playResolved(_Resolved resolved, TtsSegment segment) {
     if (resolved.path != null) return _files.play(resolved.path!);
-    return _native.speak(segment.text, rate: _voice.speed);
+    return _native.speak(
+      segment.text,
+      rate: _voice.speed,
+      language: _voice.language,
+    );
   }
 
   String _keyFor(TtsSegment segment) => TtsCacheKey.compute(
         text: segment.text,
         voiceProfileId: _voice.voiceProfileId,
         speed: _voice.speed,
+        language: _voice.language,
       );
 
   Future<_Resolved> _resolve(TtsSegment segment) async {

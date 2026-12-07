@@ -5,14 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/di/core_providers.dart';
 import '../../../../app/theme/reading_themes.dart';
-import '../../../annotations/presentation/annotation_canvas_layer.dart';
+import '../../../annotations/domain/ink_stroke.dart';
 import '../../../focus_mode/presentation/focus_session_sheet.dart';
 import '../../../tts_audio/domain/tts_page_content.dart';
 import '../../../tts_audio/presentation/tts_player_panel.dart';
 import '../../application/reader_controller.dart';
+import '../../domain/chapter_progress_calculator.dart';
+import '../../domain/pdf_page_crop_calculator.dart';
 import '../../domain/reader_color_filter.dart';
 
-/// Top/bottom reader chrome bars, floating S Pen dock, and inline TTS panel.
+/// Top/bottom reader chrome bars, floating S Pen dock, jump-back chip,
+/// crop/split options, and inline continuous TTS panel.
 class ReaderChrome extends ConsumerWidget {
   const ReaderChrome({
     super.key,
@@ -24,6 +27,8 @@ class ReaderChrome extends ConsumerWidget {
     required this.onStepSpread,
     required this.onOpenToc,
     required this.onResetZoom,
+    this.onPopJumpBack,
+    this.onOpenWordLookup,
     this.onClose,
   });
 
@@ -35,6 +40,8 @@ class ReaderChrome extends ConsumerWidget {
   final ValueChanged<int> onStepSpread;
   final VoidCallback onOpenToc;
   final VoidCallback onResetZoom;
+  final VoidCallback? onPopJumpBack;
+  final VoidCallback? onOpenWordLookup;
   final VoidCallback? onClose;
 
   @override
@@ -43,7 +50,13 @@ class ReaderChrome extends ConsumerWidget {
     final isFocusActive = focusState?.isActive ?? false;
 
     return ListenableBuilder(
-      listenable: Listenable.merge([controller, controller.toolState]),
+      listenable: Listenable.merge([
+        controller,
+        controller.toolState,
+        controller.cropConfig,
+        controller.backJumpTarget,
+        controller.preferredTtsLanguage,
+      ]),
       builder: (context, _) {
         final profile = controller.colorProfile;
         final bgColor = AppPalettes.backgroundFor(profile);
@@ -53,6 +66,9 @@ class ReaderChrome extends ConsumerWidget {
             isDark ? const Color(0xFFEDE6D9) : AppPalettes.inkPrimary;
         final tools = controller.toolState.value;
         final isAnnotating = tools.toolMode != AnnotationToolMode.navigate;
+        final crop = controller.cropConfig.value;
+        final backTarget = controller.backJumpTarget.value;
+        final chapterProgress = controller.currentChapterProgress;
 
         return Stack(
           fit: StackFit.expand,
@@ -67,6 +83,7 @@ class ReaderChrome extends ConsumerWidget {
                 isAnnotating: isAnnotating,
                 isTtsOpen: controller.showTtsPanel,
                 isFocusActive: isFocusActive,
+                cropConfig: crop,
                 onToggleAnnotationBar: () {
                   if (controller.toggleAnnotationBar()) {
                     ref.read(ttsHighlightProvider.notifier).set(null);
@@ -91,13 +108,19 @@ class ReaderChrome extends ConsumerWidget {
                 onSelectProfile: controller.setColorProfile,
                 onToggleDoublePage: () =>
                     controller.toggleDoublePage(isDoublePage),
+                onToggleAutoCrop: controller.toggleAutoCropMargins,
+                onToggleSplitDoubleScan:
+                    controller.toggleSplitDoubleScannedPages,
+                onAdjustCropPadding: controller.setCropPaddingRatio,
                 onOpenToc: onOpenToc,
                 onResetZoom: onResetZoom,
+                onOpenWordLookup: onOpenWordLookup,
                 onClose: onClose,
               ),
               _BottomReaderBar(
                 currentPage: controller.currentPage,
                 totalPages: controller.totalPages,
+                chapterProgress: chapterProgress,
                 foregroundColor: overlayFg,
                 backgroundColor: bgColor.withValues(alpha: 0.92),
                 onPreviousSpread: () => onStepSpread(-1),
@@ -105,6 +128,17 @@ class ReaderChrome extends ConsumerWidget {
                 onPageChanged: onJumpToPage,
               ),
             ],
+            if (backTarget != null && onPopJumpBack != null)
+              Positioned(
+                left: 16,
+                bottom: controller.showOverlay ? 86 : 20,
+                child: ActionChip(
+                  avatar: const Icon(Icons.undo_rounded, size: 17),
+                  label: Text('Voltar p. ${backTarget.pageNumber}'),
+                  backgroundColor: bgColor.withValues(alpha: 0.94),
+                  onPressed: onPopJumpBack,
+                ),
+              ),
             if (isAnnotating)
               _AnnotationFloatingDock(
                 toolMode: tools.toolMode,
@@ -112,7 +146,7 @@ class ReaderChrome extends ConsumerWidget {
                 inkColorHex: tools.inkColorHex,
                 highlightColorHex: tools.highlightColorHex,
                 strokeWidth: tools.strokeWidth,
-                bottomOffset: controller.showOverlay ? 72 : 16,
+                bottomOffset: controller.showOverlay ? 84 : 16,
                 onSelectTool: controller.selectTool,
                 onToggleStylusOnly: controller.toggleStylusOnly,
                 onSelectInkColor: controller.selectInkColor,
@@ -124,13 +158,22 @@ class ReaderChrome extends ConsumerWidget {
               Positioned(
                 left: 16,
                 right: 16,
-                bottom: controller.showOverlay ? 72 : 16,
+                bottom: controller.showOverlay ? 84 : 16,
                 child: TtsPlayerPanel(
                   bookId: controller.bookId,
                   bookTitle: bookTitle,
                   currentPage: controller.currentPage,
                   totalPages: controller.totalPages,
                   loader: ttsLoader,
+                  preferredLanguage: controller.preferredTtsLanguage.value,
+                  initialTtsPage: controller.initialTtsPage,
+                  initialTtsSegmentIndex: controller.initialTtsSegmentIndex,
+                  onLanguageChanged: (lang) =>
+                      unawaited(controller.setPreferredTtsLanguage(lang)),
+                  onHighlightCurrentSegment:
+                      controller.commitTtsSegmentHighlight,
+                  onCreateStickyForCurrentSegment:
+                      controller.createStickyNoteForTtsSegment,
                   onPageChanged: (page) {
                     if (page != controller.currentPage) {
                       onJumpToPage(page);
@@ -340,13 +383,18 @@ class _TopReaderBar extends StatelessWidget {
     required this.isAnnotating,
     required this.isTtsOpen,
     required this.isFocusActive,
+    required this.cropConfig,
     required this.onToggleAnnotationBar,
     required this.onToggleTts,
     required this.onOpenFocus,
     required this.onSelectProfile,
     required this.onToggleDoublePage,
+    required this.onToggleAutoCrop,
+    required this.onToggleSplitDoubleScan,
+    required this.onAdjustCropPadding,
     required this.onOpenToc,
     required this.onResetZoom,
+    this.onOpenWordLookup,
     this.onClose,
   });
 
@@ -358,13 +406,18 @@ class _TopReaderBar extends StatelessWidget {
   final bool isAnnotating;
   final bool isTtsOpen;
   final bool isFocusActive;
+  final CropConfig cropConfig;
   final VoidCallback onToggleAnnotationBar;
   final VoidCallback onToggleTts;
   final VoidCallback onOpenFocus;
   final ValueChanged<ReadingColorProfile> onSelectProfile;
   final VoidCallback onToggleDoublePage;
+  final VoidCallback onToggleAutoCrop;
+  final VoidCallback onToggleSplitDoubleScan;
+  final ValueChanged<double> onAdjustCropPadding;
   final VoidCallback onOpenToc;
   final VoidCallback onResetZoom;
+  final VoidCallback? onOpenWordLookup;
   final VoidCallback? onClose;
 
   @override
@@ -432,23 +485,79 @@ class _TopReaderBar extends StatelessWidget {
                         : foregroundColor,
                   ),
                 ),
+                if (onOpenWordLookup != null)
+                  IconButton(
+                    tooltip: 'Dicionário & Perguntar ao Curador',
+                    onPressed: onOpenWordLookup,
+                    icon: Icon(Icons.menu_book_outlined, color: foregroundColor),
+                  ),
                 IconButton(
                   tooltip: 'Sumário',
                   onPressed: onOpenToc,
                   icon: Icon(Icons.toc, color: foregroundColor),
                 ),
-                IconButton(
-                  tooltip: isDoublePage ? 'Página única' : 'Página dupla',
-                  onPressed: onToggleDoublePage,
+                PopupMenuButton<String>(
+                  tooltip: 'Enquadramento (Margens & Scan Duplo)',
                   icon: Icon(
-                    isDoublePage ? Icons.crop_portrait : Icons.menu_book,
-                    color: foregroundColor,
+                    Icons.crop_free_rounded,
+                    color: (cropConfig.autoCropMargins ||
+                            cropConfig.splitDoubleScannedPages)
+                        ? AppPalettes.ribbonRed
+                        : foregroundColor,
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Resetar zoom',
-                  onPressed: onResetZoom,
-                  icon: Icon(Icons.zoom_out_map, color: foregroundColor),
+                  onSelected: (action) {
+                    switch (action) {
+                      case 'toggle_crop':
+                        onToggleAutoCrop();
+                      case 'toggle_split':
+                        onToggleSplitDoubleScan();
+                      case 'toggle_double':
+                        onToggleDoublePage();
+                      case 'pad_tight':
+                        onAdjustCropPadding(0.01);
+                      case 'pad_normal':
+                        onAdjustCropPadding(0.025);
+                      case 'pad_wide':
+                        onAdjustCropPadding(0.055);
+                      case 'reset_zoom':
+                        onResetZoom();
+                    }
+                  },
+                  itemBuilder: (_) => [
+                    CheckedPopupMenuItem<String>(
+                      value: 'toggle_crop',
+                      checked: cropConfig.autoCropMargins,
+                      child: const Text('Cortar margens brancas'),
+                    ),
+                    CheckedPopupMenuItem<String>(
+                      value: 'toggle_split',
+                      checked: cropConfig.splitDoubleScannedPages,
+                      child: const Text('Dividir páginas duplas escaneadas'),
+                    ),
+                    CheckedPopupMenuItem<String>(
+                      value: 'toggle_double',
+                      checked: isDoublePage,
+                      child: const Text('Visualização em página dupla'),
+                    ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem<String>(
+                      value: 'pad_tight',
+                      child: Text('Margem justa (1%)'),
+                    ),
+                    const PopupMenuItem<String>(
+                      value: 'pad_normal',
+                      child: Text('Margem padrão (2,5%)'),
+                    ),
+                    const PopupMenuItem<String>(
+                      value: 'pad_wide',
+                      child: Text('Margem confortável (5,5%)'),
+                    ),
+                    const PopupMenuDivider(),
+                    const PopupMenuItem<String>(
+                      value: 'reset_zoom',
+                      child: Text('Resetar zoom'),
+                    ),
+                  ],
                 ),
                 PopupMenuButton<ReadingColorProfile>(
                   tooltip: 'Perfil de cor',
@@ -476,6 +585,7 @@ class _BottomReaderBar extends StatelessWidget {
   const _BottomReaderBar({
     required this.currentPage,
     required this.totalPages,
+    required this.chapterProgress,
     required this.foregroundColor,
     required this.backgroundColor,
     required this.onPreviousSpread,
@@ -485,6 +595,7 @@ class _BottomReaderBar extends StatelessWidget {
 
   final int currentPage;
   final int totalPages;
+  final ChapterProgress? chapterProgress;
   final Color foregroundColor;
   final Color backgroundColor;
   final VoidCallback onPreviousSpread;
@@ -506,34 +617,51 @@ class _BottomReaderBar extends StatelessWidget {
           top: false,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                IconButton(
-                  tooltip: 'Página anterior',
-                  onPressed: safeCurrent > 1 ? onPreviousSpread : null,
-                  icon: Icon(Icons.chevron_left, color: foregroundColor),
-                ),
-                Text(
-                  'p. $safeCurrent / $safeTotal',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: foregroundColor,
-                        fontWeight: FontWeight.w600,
-                      ),
-                ),
-                Expanded(
-                  child: Slider(
-                    min: 1,
-                    max: safeTotal.toDouble(),
-                    value: safeCurrent.toDouble(),
-                    divisions: safeTotal > 1 ? safeTotal - 1 : null,
-                    activeColor: AppPalettes.ribbonRed,
-                    onChanged: (value) => onPageChanged(value.round()),
+                if (chapterProgress != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Text(
+                      '${chapterProgress!.chapterTitle} · faltam ${chapterProgress!.pagesRemainingInChapter} p. no capítulo',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: foregroundColor.withValues(alpha: 0.78),
+                          ),
+                    ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Próxima página',
-                  onPressed: safeCurrent < safeTotal ? onNextSpread : null,
-                  icon: Icon(Icons.chevron_right, color: foregroundColor),
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Página anterior',
+                      onPressed: safeCurrent > 1 ? onPreviousSpread : null,
+                      icon: Icon(Icons.chevron_left, color: foregroundColor),
+                    ),
+                    Text(
+                      'p. $safeCurrent / $safeTotal',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: foregroundColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        min: 1,
+                        max: safeTotal.toDouble(),
+                        value: safeCurrent.toDouble(),
+                        divisions: safeTotal > 1 ? safeTotal - 1 : null,
+                        activeColor: AppPalettes.ribbonRed,
+                        onChanged: (value) => onPageChanged(value.round()),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Próxima página',
+                      onPressed: safeCurrent < safeTotal ? onNextSpread : null,
+                      icon: Icon(Icons.chevron_right, color: foregroundColor),
+                    ),
+                  ],
                 ),
               ],
             ),

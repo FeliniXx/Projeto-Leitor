@@ -4,12 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/di/core_providers.dart';
+import '../../../core/database/daos/books_dao.dart';
 import '../domain/tts_orchestrator.dart';
 import '../domain/tts_page_content.dart';
 
-/// Read-aloud controls: play/pause, skip, speed, voice (system vs cloned) and
-/// the audio source of the current sentence. Drives the page highlight and
-/// auto-advances to the next page when a page finishes.
+/// Read-aloud controls: play/pause, skip, speed, book language lock, voice
+/// (system vs cloned), 1-tap quick highlight/sticky-note capture, and debounced
+/// bidirectional visual↔audio progress sync with gapless page turns.
 class TtsPlayerPanel extends ConsumerStatefulWidget {
   const TtsPlayerPanel({
     super.key,
@@ -20,6 +21,13 @@ class TtsPlayerPanel extends ConsumerStatefulWidget {
     required this.loader,
     required this.onPageChanged,
     required this.onClose,
+    this.preferredLanguage,
+    this.initialTtsPage,
+    this.initialTtsSegmentIndex,
+    this.onLanguageChanged,
+    this.onHighlightCurrentSegment,
+    this.onCreateStickyForCurrentSegment,
+    this.syncDebounceDuration = const Duration(milliseconds: 500),
   });
 
   final String bookId;
@@ -29,27 +37,68 @@ class TtsPlayerPanel extends ConsumerStatefulWidget {
   final TtsPageContentLoader loader;
   final ValueChanged<int> onPageChanged;
   final VoidCallback onClose;
+  final String? preferredLanguage;
+  final int? initialTtsPage;
+  final int? initialTtsSegmentIndex;
+  final ValueChanged<String?>? onLanguageChanged;
+  final Future<void> Function(
+    int pageNumber,
+    List<Rect> rects,
+    String extractedText,
+  )? onHighlightCurrentSegment;
+  final Future<void> Function(
+    int pageNumber,
+    List<Rect> rects,
+    String excerpt,
+  )? onCreateStickyForCurrentSegment;
+  final Duration syncDebounceDuration;
 
   @override
   ConsumerState<TtsPlayerPanel> createState() => _TtsPlayerPanelState();
 }
 
 class _TtsPlayerPanelState extends ConsumerState<TtsPlayerPanel> {
+  static const List<(String?, String)> _languageOptions = [
+    (null, 'Auto'),
+    ('pt-BR', 'PT-BR'),
+    ('en-US', 'EN-US'),
+    ('es-ES', 'ES-ES'),
+  ];
+
   late final TtsOrchestrator _orchestrator;
+  late final BooksDao _booksDao;
+  late final TtsHighlightNotifier _highlightNotifier;
   TtsPageContent? _content;
   int _runToken = 0;
-  int? _lastSyncedTtsPage;
-  int? _lastSyncedTtsSegment;
+  String? _selectedLanguage;
+  Timer? _syncDebounce;
+  int? _pendingSyncPage;
+  int? _pendingSyncSegment;
+  int? _lastFlushedPage;
+  int? _lastFlushedSegment;
 
   @override
   void initState() {
     super.initState();
     _orchestrator = ref.read(ttsOrchestratorProvider);
+    _booksDao = ref.read(booksDaoProvider);
+    _highlightNotifier = ref.read(ttsHighlightProvider.notifier);
+    _selectedLanguage = widget.preferredLanguage;
+  }
+
+  @override
+  void didUpdateWidget(covariant TtsPlayerPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.preferredLanguage != widget.preferredLanguage) {
+      _selectedLanguage = widget.preferredLanguage;
+    }
   }
 
   @override
   void dispose() {
     _runToken++;
+    _syncDebounce?.cancel();
+    _flushPendingSync();
     unawaited(_orchestrator.stop());
     super.dispose();
   }
@@ -61,47 +110,45 @@ class _TtsPlayerPanelState extends ConsumerState<TtsPlayerPanel> {
       return TtsVoiceSelection.cloned(
         voiceId: cfg.voiceId,
         speed: settings.speed,
+        language: _selectedLanguage,
       );
     }
-    return TtsVoiceSelection.native(speed: settings.speed);
+    return TtsVoiceSelection.native(
+      speed: settings.speed,
+      language: _selectedLanguage,
+    );
   }
 
   Future<void> _playFrom(int startPage) async {
     final token = ++_runToken;
-    var page = startPage;
-    var emptyPages = 0;
+    final resumeSegment = (widget.initialTtsPage == startPage &&
+            widget.initialTtsSegmentIndex != null)
+        ? widget.initialTtsSegmentIndex!
+        : 0;
 
-    while (mounted && token == _runToken && page <= widget.totalPages) {
-      final content = await widget.loader(page);
-      if (!mounted || token != _runToken) return;
+    await _orchestrator.playContinuous(
+      bookId: widget.bookId,
+      startPage: startPage,
+      totalPages: widget.totalPages,
+      loader: widget.loader,
+      voice: _voiceSelection(),
+      startSegmentIndex: resumeSegment,
+      title: widget.bookTitle,
+      onPageLoaded: (content) {
+        if (!mounted || token != _runToken) return;
+        _content = content;
+        widget.onPageChanged(content.pageNumber);
+      },
+    );
+    if (!mounted || token != _runToken) return;
 
-      if (content == null || content.segments.isEmpty) {
-        // Image-only / blank page: skip, but don't scan the whole book silently.
-        if (++emptyPages >= 3) {
-          _showMessage('Sem texto narrável nas próximas páginas.');
-          return;
-        }
-        page++;
-        continue;
-      }
-      emptyPages = 0;
-
-      _content = content;
-      widget.onPageChanged(page);
-      await _orchestrator.play(
-        bookId: widget.bookId,
-        pageNumber: page,
-        segments: content.segments,
-        voice: _voiceSelection(),
-        title: widget.bookTitle,
-      );
-      if (!mounted || token != _runToken) return;
-      if (_orchestrator.state.status != TtsPlaybackStatus.completed) return;
-      page++;
+    final endMessage = _orchestrator.state.message;
+    if (endMessage != null &&
+        _orchestrator.state.status == TtsPlaybackStatus.completed) {
+      _showMessage(endMessage);
     }
-
-    if (mounted && token == _runToken) {
-      ref.read(ttsHighlightProvider.notifier).set(null);
+    if (_orchestrator.state.status == TtsPlaybackStatus.completed) {
+      _highlightNotifier.set(null);
     }
   }
 
@@ -111,11 +158,11 @@ class _TtsPlayerPanelState extends ConsumerState<TtsPlayerPanel> {
   }
 
   void _syncHighlight(TtsPlaybackState state) {
-    final notifier = ref.read(ttsHighlightProvider.notifier);
-    final content = _content;
+    final content = _orchestrator.currentPageContent ?? _content;
     if (state.status == TtsPlaybackStatus.idle ||
         state.status == TtsPlaybackStatus.error) {
-      notifier.set(null);
+      _highlightNotifier.set(null);
+      _flushPendingSync();
       if (state.status == TtsPlaybackStatus.error && state.message != null) {
         _showMessage(state.message!);
       }
@@ -127,28 +174,73 @@ class _TtsPlayerPanelState extends ConsumerState<TtsPlayerPanel> {
       return;
     }
     final rects = content.highlightRectsFor(content.segments[state.segmentIndex]);
-    notifier.set(
+    _highlightNotifier.set(
       TtsHighlight(
         bookId: widget.bookId,
         pageNumber: content.pageNumber,
         rects: rects,
       ),
     );
-    if (_lastSyncedTtsPage != content.pageNumber ||
-        _lastSyncedTtsSegment != state.segmentIndex) {
-      _lastSyncedTtsPage = content.pageNumber;
-      _lastSyncedTtsSegment = state.segmentIndex;
-      unawaited(
-        ref
-            .read(booksDaoProvider)
-            .updateTtsSyncPosition(
-              bookId: widget.bookId,
-              lastTtsPage: content.pageNumber,
-              lastTtsSegmentIndex: state.segmentIndex,
-            )
-            .catchError((Object _) {}),
-      );
+    _scheduleSyncPosition(content.pageNumber, state.segmentIndex);
+  }
+
+  void _scheduleSyncPosition(int page, int segmentIndex) {
+    if (_pendingSyncPage == page && _pendingSyncSegment == segmentIndex) return;
+    _pendingSyncPage = page;
+    _pendingSyncSegment = segmentIndex;
+    _syncDebounce?.cancel();
+    _syncDebounce = Timer(widget.syncDebounceDuration, _flushPendingSync);
+  }
+
+  void _flushPendingSync() {
+    final page = _pendingSyncPage;
+    final seg = _pendingSyncSegment;
+    if (page == null || seg == null) return;
+    if (_lastFlushedPage == page && _lastFlushedSegment == seg) return;
+    _lastFlushedPage = page;
+    _lastFlushedSegment = seg;
+    unawaited(
+      _booksDao
+          .updateTtsSyncPosition(
+            bookId: widget.bookId,
+            lastTtsPage: page,
+            lastTtsSegmentIndex: seg,
+          )
+          .catchError((Object _) {}),
+    );
+  }
+
+  ({int page, List<Rect> rects, String text})? _resolveActivePassage(
+    TtsPlaybackState state,
+  ) {
+    final content = _orchestrator.currentPageContent ?? _content;
+    if (content == null || state.segmentIndex >= content.segments.length) {
+      return null;
     }
+    final seg = content.segments[state.segmentIndex];
+    final rects = content.highlightRectsFor(seg);
+    return (page: content.pageNumber, rects: rects, text: seg.text);
+  }
+
+  Future<void> _highlightCurrent(TtsPlaybackState state) async {
+    final cb = widget.onHighlightCurrentSegment;
+    if (cb == null) return;
+    final passage = _resolveActivePassage(state);
+    if (passage == null || passage.rects.isEmpty) {
+      _showMessage('Sem coordenadas disponíveis para destacar este trecho.');
+      return;
+    }
+    await cb(passage.page, passage.rects, passage.text);
+    _showMessage('Trecho narrado destacado.');
+  }
+
+  Future<void> _createStickyForCurrent(TtsPlaybackState state) async {
+    final cb = widget.onCreateStickyForCurrentSegment;
+    if (cb == null) return;
+    final passage = _resolveActivePassage(state);
+    if (passage == null) return;
+    await cb(passage.page, passage.rects, passage.text);
+    _showMessage('Post-it criado no trecho narrado.');
   }
 
   Future<void> _togglePlay(TtsPlaybackState state) async {
@@ -239,6 +331,12 @@ class _TtsPlayerPanelState extends ConsumerState<TtsPlayerPanel> {
     final cloneCfg = ref.watch(voiceCloneConfigProvider);
     final playing = state.status == TtsPlaybackStatus.playing ||
         state.status == TtsPlaybackStatus.loading;
+    final currentLangLabel = _languageOptions
+        .firstWhere(
+          (e) => e.$1 == _selectedLanguage,
+          orElse: () => (null, _selectedLanguage ?? 'Auto'),
+        )
+        .$2;
 
     return Material(
       elevation: 8,
@@ -263,6 +361,21 @@ class _TtsPlayerPanelState extends ConsumerState<TtsPlayerPanel> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
+                if (widget.onHighlightCurrentSegment != null)
+                  IconButton(
+                    tooltip: 'Destacar trecho narrado',
+                    icon: const Icon(Icons.highlight_rounded, size: 19),
+                    onPressed:
+                        state.isActive ? () => _highlightCurrent(state) : null,
+                  ),
+                if (widget.onCreateStickyForCurrentSegment != null)
+                  IconButton(
+                    tooltip: 'Criar post-it do trecho narrado',
+                    icon: const Icon(Icons.sticky_note_2_outlined, size: 19),
+                    onPressed: state.isActive
+                        ? () => _createStickyForCurrent(state)
+                        : null,
+                  ),
                 IconButton(
                   tooltip: 'Fechar',
                   icon: const Icon(Icons.close, size: 18),
@@ -270,72 +383,101 @@ class _TtsPlayerPanelState extends ConsumerState<TtsPlayerPanel> {
                 ),
               ],
             ),
-            Row(
-              children: [
-                IconButton(
-                  tooltip: 'Trecho anterior',
-                  onPressed: state.isActive ? _orchestrator.skipPrevious : null,
-                  icon: const Icon(Icons.skip_previous_rounded),
-                ),
-                IconButton.filled(
-                  tooltip: playing ? 'Pausar' : 'Ouvir',
-                  onPressed: () => _togglePlay(state),
-                  icon: Icon(
-                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Trecho anterior',
+                    onPressed:
+                        state.isActive ? _orchestrator.skipPrevious : null,
+                    icon: const Icon(Icons.skip_previous_rounded),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Próximo trecho',
-                  onPressed: state.isActive ? _orchestrator.skipNext : null,
-                  icon: const Icon(Icons.skip_next_rounded),
-                ),
-                IconButton(
-                  tooltip: 'Parar',
-                  onPressed: state.isActive
-                      ? () {
-                          _runToken++;
-                          unawaited(_orchestrator.stop());
-                        }
-                      : null,
-                  icon: const Icon(Icons.stop_rounded),
-                ),
-                const Spacer(),
-                PopupMenuButton<double>(
-                  tooltip: 'Velocidade',
-                  initialValue: settings.speed,
-                  onSelected: (v) => ref
-                      .read(ttsSettingsProvider.notifier)
-                      .update(settings.copyWith(speed: v)),
-                  itemBuilder: (_) => [
-                    for (final v in const [0.8, 1.0, 1.25, 1.5])
-                      PopupMenuItem(value: v, child: Text('${v}x')),
-                  ],
-                  child: Chip(
-                    label: Text('${settings.speed}x'),
-                    visualDensity: VisualDensity.compact,
+                  IconButton.filled(
+                    tooltip: playing ? 'Pausar' : 'Ouvir',
+                    onPressed: () => _togglePlay(state),
+                    icon: Icon(
+                      playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                ChoiceChip(
-                  label: const Text('Clonada'),
-                  selected: settings.useClonedVoice && cloneCfg != null,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (sel) {
-                    if (cloneCfg == null) {
-                      unawaited(_configureVoice());
-                      return;
-                    }
-                    ref
+                  IconButton(
+                    tooltip: 'Próximo trecho',
+                    onPressed: state.isActive ? _orchestrator.skipNext : null,
+                    icon: const Icon(Icons.skip_next_rounded),
+                  ),
+                  IconButton(
+                    tooltip: 'Parar',
+                    onPressed: state.isActive
+                        ? () {
+                            _runToken++;
+                            unawaited(_orchestrator.stop());
+                          }
+                        : null,
+                    icon: const Icon(Icons.stop_rounded),
+                  ),
+                  const SizedBox(width: 6),
+                  PopupMenuButton<double>(
+                    tooltip: 'Velocidade',
+                    initialValue: settings.speed,
+                    onSelected: (v) => ref
                         .read(ttsSettingsProvider.notifier)
-                        .update(settings.copyWith(useClonedVoice: sel));
-                  },
-                ),
-                IconButton(
-                  tooltip: 'Configurar voz clonada',
-                  icon: const Icon(Icons.settings_voice_outlined, size: 20),
-                  onPressed: _configureVoice,
-                ),
-              ],
+                        .update(settings.copyWith(speed: v)),
+                    itemBuilder: (_) => [
+                      for (final v in const [0.8, 1.0, 1.25, 1.5])
+                        PopupMenuItem(value: v, child: Text('${v}x')),
+                    ],
+                    child: Chip(
+                      label: Text('${settings.speed}x'),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  PopupMenuButton<String?>(
+                    tooltip: 'Trava de idioma do livro',
+                    initialValue: _selectedLanguage,
+                    onSelected: (lang) {
+                      setState(() => _selectedLanguage = lang);
+                      widget.onLanguageChanged?.call(lang);
+                    },
+                    itemBuilder: (_) => [
+                      for (final opt in _languageOptions)
+                        PopupMenuItem<String?>(
+                          value: opt.$1,
+                          child: Text(
+                            opt.$1 == null
+                                ? 'Idioma automático (pt-BR)'
+                                : 'Travar em ${opt.$2}',
+                          ),
+                        ),
+                    ],
+                    child: Chip(
+                      avatar: const Icon(Icons.language_rounded, size: 15),
+                      label: Text(currentLangLabel),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  ChoiceChip(
+                    label: const Text('Clonada'),
+                    selected: settings.useClonedVoice && cloneCfg != null,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (sel) {
+                      if (cloneCfg == null) {
+                        unawaited(_configureVoice());
+                        return;
+                      }
+                      ref
+                          .read(ttsSettingsProvider.notifier)
+                          .update(settings.copyWith(useClonedVoice: sel));
+                    },
+                  ),
+                  IconButton(
+                    tooltip: 'Configurar voz clonada',
+                    icon: const Icon(Icons.settings_voice_outlined, size: 20),
+                    onPressed: _configureVoice,
+                  ),
+                ],
+              ),
             ),
           ],
         ),

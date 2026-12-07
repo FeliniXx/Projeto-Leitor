@@ -12,10 +12,12 @@ import '../../annotations/data/pdfrx_text_line_adapter.dart';
 import '../../annotations/domain/text_line_index.dart';
 import '../../tts_audio/data/pdfrx_tts_content_loader.dart';
 import '../application/reader_controller.dart';
+import '../domain/chapter_progress_calculator.dart';
 import '../domain/reader_pane_state.dart';
 import 'widgets/pdf_viewport_layer.dart';
 import 'widgets/reader_chrome.dart';
 import 'widgets/toc_bottom_sheet.dart';
+import 'widgets/word_lookup_sheet.dart';
 
 /// Physical-book PDF reader coordinating [ReaderController], [PdfViewportLayer],
 /// and [ReaderChrome]. Supports standalone full-screen mode or multi-document
@@ -48,9 +50,12 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   late final ProviderSubscription<ReaderController> _controllerSub;
   late final ReaderController _controller;
   late final OpenReaderBooksNotifier _openBooksNotifier;
+  late final TtsHighlightNotifier _highlightNotifier;
   PdfDocument? _cachedDocument;
+  PdfDocument? _outlineLoadedDoc;
   PageController? _pageController;
   bool? _lastIsDoublePage;
+  bool? _lastSplitMode;
 
   @override
   void initState() {
@@ -60,6 +65,9 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       bookId: widget.item.book.id,
       initialPage: widget.initialPage ?? widget.item.progress?.currentPage ?? 1,
       initialTotalPages: widget.item.book.pageCount,
+      initialTtsLanguage: widget.item.book.preferredTtsLanguage,
+      initialTtsPage: widget.item.progress?.lastTtsPage,
+      initialTtsSegmentIndex: widget.item.progress?.lastTtsSegmentIndex,
     );
     _controllerSub = ref.listenManual<ReaderController>(
       readerControllerProvider(_paneKey),
@@ -67,6 +75,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     );
     _controller = _controllerSub.read();
     _openBooksNotifier = ref.read(openReaderBooksProvider.notifier);
+    _highlightNotifier = ref.read(ttsHighlightProvider.notifier);
     unawaited(
       Future<void>.microtask(
         () => _openBooksNotifier.register(widget.item.book.id),
@@ -81,7 +90,12 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     _pageController?.dispose();
     _zoomController.dispose();
     final bookId = widget.item.book.id;
-    unawaited(Future<void>.microtask(() => _openBooksNotifier.unregister(bookId)));
+    unawaited(
+      Future<void>.microtask(() {
+        _openBooksNotifier.unregister(bookId);
+        _highlightNotifier.set(null);
+      }),
+    );
     _controllerSub.close();
     super.dispose();
   }
@@ -102,10 +116,46 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     });
   }
 
+  void _ensureOutlineLoaded(PdfDocument document) {
+    if (identical(_outlineLoadedDoc, document)) return;
+    _outlineLoadedDoc = document;
+    unawaited(
+      document.loadOutline().then((nodes) {
+        if (!mounted) return;
+        final flattened = _flattenOutline(nodes, 0);
+        _controller.setOutline(flattened);
+      }),
+    );
+  }
+
+  List<ChapterOutlineEntry> _flattenOutline(
+    List<PdfOutlineNode> nodes,
+    int depth,
+  ) {
+    final result = <ChapterOutlineEntry>[];
+    for (final node in nodes) {
+      final page = node.dest?.pageNumber;
+      if (page != null && page >= 1) {
+        result.add(
+          ChapterOutlineEntry(
+            title: node.title,
+            startPage: page,
+            depth: depth,
+          ),
+        );
+      }
+      if (node.children.isNotEmpty) {
+        result.addAll(_flattenOutline(node.children, depth + 1));
+      }
+    }
+    return result;
+  }
+
   void _syncPageController({
     required int totalPages,
     required bool isDoublePage,
   }) {
+    final splitMode = _controller.cropConfig.value.splitDoubleScannedPages;
     final targetSpread = _controller.computeSpreadIndexForPage(
       _controller.currentPage,
       isDoublePage: isDoublePage,
@@ -114,12 +164,14 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     if (_pageController == null) {
       _pageController = PageController(initialPage: targetSpread);
       _lastIsDoublePage = isDoublePage;
+      _lastSplitMode = splitMode;
       return;
     }
 
-    // Re-align spread index on tablet rotation or single/double layout toggle.
-    if (_lastIsDoublePage != isDoublePage) {
+    // Re-align spread index on tablet rotation, double-page toggle, or scan split.
+    if (_lastIsDoublePage != isDoublePage || _lastSplitMode != splitMode) {
       _lastIsDoublePage = isDoublePage;
+      _lastSplitMode = splitMode;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _pageController?.hasClients != true) return;
         _pageController!.jumpToPage(targetSpread);
@@ -127,7 +179,18 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     }
   }
 
-  void _jumpToPage(int pageNumber, {required bool isDoublePage}) {
+  void _jumpToPage(
+    int pageNumber, {
+    required bool isDoublePage,
+    String? jumpSource,
+  }) {
+    if (jumpSource != null) {
+      _controller.recordJump(
+        fromPage: _controller.currentPage,
+        toPage: pageNumber,
+        source: jumpSource,
+      );
+    }
     final spreadIndex = _controller.computeSpreadIndexForPage(
       pageNumber,
       isDoublePage: isDoublePage,
@@ -170,7 +233,37 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       isScrollControlled: true,
       builder: (_) => TocBottomSheet(
         nodes: outline,
-        onSelectPage: (page) => _jumpToPage(page, isDoublePage: isDoublePage),
+        onSelectPage: (page) => _jumpToPage(
+          page,
+          isDoublePage: isDoublePage,
+          jumpSource: 'toc',
+        ),
+      ),
+    );
+  }
+
+  void _openWordLookupSheet({
+    required String term,
+    String? excerpt,
+    required int pageNumber,
+    required bool isDoublePage,
+  }) {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => WordLookupSheet(
+          bookId: widget.item.book.id,
+          bookTitle: widget.item.book.title,
+          currentPage: pageNumber,
+          selectedTerm: term,
+          contextExcerpt: excerpt,
+          onJumpToPage: (targetPage) => _jumpToPage(
+            targetPage,
+            isDoublePage: isDoublePage,
+            jumpSource: 'curator',
+          ),
+        ),
       ),
     );
   }
@@ -200,56 +293,82 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       builder: (context, constraints) {
         return ValueListenableBuilder<bool?>(
           valueListenable: _controller.doublePageOverrideNotifier,
-          builder: (context, _, _) {
-            final isDoublePage = _controller.resolveDoublePage(constraints);
+          builder: (context, overrideValue, child) {
+            return ValueListenableBuilder(
+              valueListenable: _controller.cropConfig,
+              builder: (context, cropValue, child) {
+                final isDoublePage = _controller.resolveDoublePage(constraints);
 
-            return PdfDocumentViewBuilder.file(
-              pdfPath,
-              builder: (context, document) {
-                if (document == null) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (document.pages.isEmpty) {
-                  return const Center(child: Text('Documento PDF vazio.'));
-                }
+                return PdfDocumentViewBuilder.file(
+                  pdfPath,
+                  builder: (context, document) {
+                    if (document == null) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    if (document.pages.isEmpty) {
+                      return const Center(
+                        child: Text('Documento PDF vazio.'),
+                      );
+                    }
 
-                _controller.syncTotalPages(document.pages.length);
-                _syncPageController(
-                  totalPages: _controller.totalPages,
-                  isDoublePage: isDoublePage,
-                );
-
-                return Stack(
-                  children: [
-                    PdfViewportLayer(
-                      document: document,
-                      bookId: widget.item.book.id,
-                      annotationsDao: ref.read(annotationsDaoProvider),
-                      controller: _controller,
-                      zoomController: _zoomController,
-                      pageController: _pageController!,
+                    _controller.syncTotalPages(document.pages.length);
+                    _ensureOutlineLoaded(document);
+                    _syncPageController(
+                      totalPages: _controller.totalPages,
                       isDoublePage: isDoublePage,
-                      lineIndexLoader: (pageNumber) =>
-                          _lineIndexForPage(document, pageNumber),
-                      onToggleZoom: _toggleZoom,
-                    ),
-                    ReaderChrome(
-                      bookTitle: widget.item.book.title,
-                      controller: _controller,
-                      isDoublePage: isDoublePage,
-                      ttsLoader: PdfrxTtsContentLoader(document).load,
-                      onJumpToPage: (page) =>
-                          _jumpToPage(page, isDoublePage: isDoublePage),
-                      onStepSpread: (delta) =>
-                          _stepSpread(delta, isDoublePage: isDoublePage),
-                      onOpenToc: () =>
-                          unawaited(_openToc(document, isDoublePage)),
-                      onResetZoom: () {
-                        _zoomController.value = Matrix4.identity();
-                      },
-                      onClose: widget.onClosePane,
-                    ),
-                  ],
+                    );
+
+                    return Stack(
+                      children: [
+                        PdfViewportLayer(
+                          document: document,
+                          bookId: widget.item.book.id,
+                          annotationsDao: ref.read(annotationsDaoProvider),
+                          controller: _controller,
+                          zoomController: _zoomController,
+                          pageController: _pageController!,
+                          isDoublePage: isDoublePage,
+                          lineIndexLoader: (pageNumber) =>
+                              _lineIndexForPage(document, pageNumber),
+                          onToggleZoom: _toggleZoom,
+                          onLookupWord: (word, excerpt, page) =>
+                              _openWordLookupSheet(
+                            term: word,
+                            excerpt: excerpt,
+                            pageNumber: page,
+                            isDoublePage: isDoublePage,
+                          ),
+                        ),
+                        ReaderChrome(
+                          bookTitle: widget.item.book.title,
+                          controller: _controller,
+                          isDoublePage: isDoublePage,
+                          ttsLoader: PdfrxTtsContentLoader(document).load,
+                          onJumpToPage: (page) =>
+                              _jumpToPage(page, isDoublePage: isDoublePage),
+                          onStepSpread: (delta) =>
+                              _stepSpread(delta, isDoublePage: isDoublePage),
+                          onPopJumpBack: () {
+                            final target = _controller.popJumpBack();
+                            if (target != null) {
+                              _jumpToPage(target, isDoublePage: isDoublePage);
+                            }
+                          },
+                          onOpenWordLookup: () => _openWordLookupSheet(
+                            term: '',
+                            pageNumber: _controller.currentPage,
+                            isDoublePage: isDoublePage,
+                          ),
+                          onOpenToc: () =>
+                              unawaited(_openToc(document, isDoublePage)),
+                          onResetZoom: () {
+                            _zoomController.value = Matrix4.identity();
+                          },
+                          onClose: widget.onClosePane,
+                        ),
+                      ],
+                    );
+                  },
                 );
               },
             );

@@ -14,6 +14,9 @@ final readerControllerProvider = Provider.autoDispose
     bookId: key.bookId,
     initialPage: key.initialPage,
     initialTotalPages: key.initialTotalPages,
+    initialTtsLanguage: key.initialTtsLanguage,
+    initialTtsPage: key.initialTtsPage,
+    initialTtsSegmentIndex: key.initialTtsSegmentIndex,
     booksDao: ref.watch(booksDaoProvider),
     annotationsDao: ref.watch(annotationsDaoProvider),
   );
