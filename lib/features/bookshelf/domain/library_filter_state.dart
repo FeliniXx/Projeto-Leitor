@@ -40,6 +40,11 @@ class LibraryFilterState {
       filter.author != null ||
       filter.status != null ||
       filter.shelfId != null ||
+      filter.onlyFavorites == true ||
+      filter.onlyToRead == true ||
+      filter.seriesName != null ||
+      filter.tag != null ||
+      (filter.keyword != null && filter.keyword!.trim().isNotEmpty) ||
       datePreset != DateFilterPreset.all;
 
   LibraryFilterState copyWith({
@@ -75,6 +80,11 @@ class LibraryFilterState {
         author: filter.author,
         status: filter.status,
         shelfId: filter.shelfId,
+        onlyFavorites: filter.onlyFavorites,
+        onlyToRead: filter.onlyToRead,
+        seriesName: filter.seriesName,
+        tag: filter.tag,
+        keyword: filter.keyword,
         sortOrder: filter.sortOrder,
         addedAfter: range.after,
         addedBefore: range.before,

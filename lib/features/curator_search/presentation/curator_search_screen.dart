@@ -17,11 +17,13 @@ class CuratorSearchScreen extends ConsumerStatefulWidget {
   const CuratorSearchScreen({
     super.key,
     this.onOpenBookPage,
+    this.initialQuery,
   });
 
   /// Callback invoked when the user taps a search hit to jump directly to [pageNumber].
   final Future<void> Function(BookWithProgress item, int pageNumber)?
       onOpenBookPage;
+  final String? initialQuery;
 
   @override
   ConsumerState<CuratorSearchScreen> createState() =>
@@ -41,7 +43,13 @@ class _CuratorSearchScreenState extends ConsumerState<CuratorSearchScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_refreshCuratorReply(query: '', hits: const []));
+    final initial = widget.initialQuery?.trim() ?? '';
+    if (initial.isNotEmpty) {
+      _queryController.text = initial;
+      unawaited(_executeHybridSearch(initial));
+    } else {
+      unawaited(_refreshCuratorReply(query: '', hits: const []));
+    }
   }
 
   @override

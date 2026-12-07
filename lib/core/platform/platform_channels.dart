@@ -8,4 +8,7 @@ abstract final class PlatformChannels {
 
   /// Encrypted key-value storage (Android Keystore AES-GCM / iOS Keychain).
   static const String secureStorage = 'projeto_leitor/secure_storage';
+
+  /// Foreground 100% offline wake-word microphone stream ("Hey, Curador!").
+  static const String wakeWord = 'projeto_leitor/wake_word';
 }

@@ -90,6 +90,7 @@ class ReaderController extends ChangeNotifier {
     String? initialTtsLanguage,
     this.initialTtsPage,
     this.initialTtsSegmentIndex,
+    bool initialStylusOnlyMode = true,
     ValueChanged<double>? onPersistBrightness,
     Duration brightnessDebounceDuration = const Duration(milliseconds: 500),
     Uuid? uuid,
@@ -104,6 +105,9 @@ class ReaderController extends ChangeNotifier {
         _currentPage = initialPage.clamp(
           1,
           initialTotalPages > 0 ? initialTotalPages : 1,
+        ),
+        toolState = ValueNotifier<ReaderToolState>(
+          ReaderToolState(stylusOnlyMode: initialStylusOnlyMode),
         ),
         preferredTtsLanguage = ValueNotifier<String?>(initialTtsLanguage) {
     _sessionStopwatch.start();
@@ -130,8 +134,7 @@ class ReaderController extends ChangeNotifier {
   final ValueNotifier<bool> isActivelyDrawing = ValueNotifier<bool>(false);
   final ValueNotifier<bool> isZoomed = ValueNotifier<bool>(false);
   final ValueNotifier<double> zoomScale = ValueNotifier<double>(1.0);
-  final ValueNotifier<ReaderToolState> toolState =
-      ValueNotifier<ReaderToolState>(const ReaderToolState());
+  final ValueNotifier<ReaderToolState> toolState;
   final ValueNotifier<bool> blockPageSwipe = ValueNotifier<bool>(false);
   final ValueNotifier<bool> isNavigateMode = ValueNotifier<bool>(true);
   final ValueNotifier<ReadingColorProfile> colorProfileNotifier =

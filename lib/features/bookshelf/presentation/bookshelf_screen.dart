@@ -11,11 +11,10 @@ import '../../curator_search/presentation/curator_search_screen.dart';
 import '../../focus_mode/presentation/focus_session_sheet.dart';
 import '../../reader/presentation/book_reader_screen.dart';
 import '../../sync/presentation/cloud_sync_screen.dart';
-import 'widgets/book_block_card.dart';
-import 'widgets/library_filter_bar.dart';
-import 'widgets/wood_shelf_surface.dart';
+import 'library_home_view.dart';
 
-/// Primary Virtual Bookshelf screen with shelf blocks, combined filters, and local import.
+/// Top-level app home wiring PDFium (`BookReaderScreen` / `importBookServiceProvider`)
+/// into the `pdfrx`-free spatial [LibraryHomeView].
 class BookshelfScreen extends ConsumerStatefulWidget {
   const BookshelfScreen({super.key});
 
@@ -68,129 +67,65 @@ class _BookshelfScreenState extends ConsumerState<BookshelfScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final groupsAsync = ref.watch(bookshelfGroupsProvider);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Estante Inteligente'),
-        actions: [
-          IconButton(
-            tooltip: 'Busca Semântica & Curador',
-            icon: const Icon(Icons.auto_awesome),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => CuratorSearchScreen(
-                    onOpenBookPage: (item, pageNumber) =>
-                        Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => BookReaderScreen(
-                          item: item,
-                          initialPage: pageNumber,
-                        ),
-                      ),
+    return LibraryHomeView(
+      isImporting: _isImporting,
+      onImportPdf: _pickAndImportPdf,
+      onOpenBook: (item) {
+        unawaited(
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => BookReaderScreen(item: item),
+            ),
+          ),
+        );
+      },
+      onOpenSemanticSearch: (initialQuery) {
+        unawaited(
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => CuratorSearchScreen(
+                initialQuery: initialQuery,
+                onOpenBookPage: (item, pageNumber) =>
+                    Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => BookReaderScreen(
+                      item: item,
+                      initialPage: pageNumber,
                     ),
                   ),
                 ),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Modo Foco (Pomodoro)',
-            icon: const Icon(Icons.timer_outlined),
-            onPressed: () {
-              unawaited(
-                showModalBottomSheet<void>(
-                  context: context,
-                  isScrollControlled: true,
-                  builder: (_) => const FocusSessionSheet(),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Sincronização em Nuvem',
-            icon: const Icon(Icons.cloud_sync_outlined),
-            onPressed: () {
-              unawaited(
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const CloudSyncScreen(),
-                  ),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Personalizar Curador',
-            icon: const Icon(Icons.face_retouching_natural),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const CuratorCustomizationScreen(),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-      body: WoodShelfBackground(
-        child: Column(
-          children: [
-            const LibraryFilterBar(),
-            Expanded(
-              child: groupsAsync.when(
-                data: (groups) {
-                  if (groups.isEmpty) {
-                    return const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: Text(
-                          'Nenhum livro encontrado.\nImporte um PDF ou ajuste os filtros acima.',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    );
-                  }
-
-                  return ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-                    itemCount: groups.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 22),
-                    itemBuilder: (context, index) {
-                      return BookBlockCard(
-                        group: groups[index],
-                        onBookTap: (item) {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => BookReaderScreen(item: item),
-                            ),
-                          );
-                        },
-                      );
-                    },
-                  );
-                },
-                loading: () =>
-                    const Center(child: CircularProgressIndicator()),
-                error: (err, _) =>
-                    Center(child: Text('Erro ao carregar estante: $err')),
               ),
             ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _isImporting ? null : _pickAndImportPdf,
-        icon: _isImporting
-            ? const SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(Icons.add),
-        label: const Text('Importar PDF'),
-      ),
+          ),
+        );
+      },
+      onOpenFocusMode: () {
+        unawaited(
+          showModalBottomSheet<void>(
+            context: context,
+            isScrollControlled: true,
+            builder: (_) => const FocusSessionSheet(),
+          ),
+        );
+      },
+      onOpenCloudSync: () {
+        unawaited(
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const CloudSyncScreen(),
+            ),
+          ),
+        );
+      },
+      onOpenCuratorCustomization: () {
+        unawaited(
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const CuratorCustomizationScreen(),
+            ),
+          ),
+        );
+      },
     );
   }
 }

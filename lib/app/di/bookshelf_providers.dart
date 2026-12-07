@@ -75,3 +75,15 @@ final bookshelfGroupsProvider = Provider<AsyncValue<List<BookshelfGroup>>>((ref)
 final distinctAuthorsProvider = StreamProvider<List<String>>((ref) {
   return ref.watch(booksDaoProvider).watchDistinctAuthors();
 });
+
+final distinctSeriesProvider = StreamProvider<List<String>>((ref) {
+  return ref.watch(booksDaoProvider).watchDistinctSeries();
+});
+
+final distinctTagsProvider = StreamProvider<List<String>>((ref) {
+  return ref.watch(booksDaoProvider).watchDistinctTags();
+});
+
+final inProgressBooksProvider = StreamProvider<List<BookWithProgress>>((ref) {
+  return ref.watch(booksDaoProvider).watchInProgressBooks();
+});

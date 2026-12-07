@@ -23,6 +23,8 @@ class BookFilter {
     this.onlyFavorites,
     this.onlyToRead,
     this.seriesName,
+    this.tag,
+    this.keyword,
     this.sortOrder = BooksSortOrder.recentActivity,
   });
 
@@ -34,6 +36,8 @@ class BookFilter {
   final bool? onlyFavorites;
   final bool? onlyToRead;
   final String? seriesName;
+  final String? tag;
+  final String? keyword;
   final BooksSortOrder sortOrder;
 
   BookFilter copyWith({
@@ -51,6 +55,10 @@ class BookFilter {
     bool clearOnlyToRead = false,
     String? seriesName,
     bool clearSeriesName = false,
+    String? tag,
+    bool clearTag = false,
+    String? keyword,
+    bool clearKeyword = false,
     BooksSortOrder? sortOrder,
   }) {
     return BookFilter(
@@ -63,6 +71,8 @@ class BookFilter {
           clearOnlyFavorites ? null : (onlyFavorites ?? this.onlyFavorites),
       onlyToRead: clearOnlyToRead ? null : (onlyToRead ?? this.onlyToRead),
       seriesName: clearSeriesName ? null : (seriesName ?? this.seriesName),
+      tag: clearTag ? null : (tag ?? this.tag),
+      keyword: clearKeyword ? null : (keyword ?? this.keyword),
       sortOrder: sortOrder ?? this.sortOrder,
     );
   }
@@ -79,6 +89,8 @@ class BookFilter {
         other.onlyFavorites == onlyFavorites &&
         other.onlyToRead == onlyToRead &&
         other.seriesName == seriesName &&
+        other.tag == tag &&
+        other.keyword == keyword &&
         other.sortOrder == sortOrder;
   }
 
@@ -92,6 +104,8 @@ class BookFilter {
         onlyFavorites,
         onlyToRead,
         seriesName,
+        tag,
+        keyword,
         sortOrder,
       );
 }
@@ -168,6 +182,69 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
         );
   }
 
+  Stream<List<String>> watchDistinctSeries() {
+    final query = selectOnly(books, distinct: true)
+      ..addColumns([books.seriesName])
+      ..where(books.deletedAt.isNull() & books.seriesName.isNotNull())
+      ..orderBy([OrderingTerm(expression: books.seriesName)]);
+
+    return query.watch().map(
+          (rows) => rows
+              .map((row) => row.read(books.seriesName))
+              .whereType<String>()
+              .where((series) => series.trim().isNotEmpty)
+              .toList(),
+        );
+  }
+
+  Stream<List<String>> watchDistinctTags() {
+    final activeBookIds = selectOnly(books)
+      ..addColumns([books.id])
+      ..where(books.deletedAt.isNull());
+    final query = selectOnly(bookTags, distinct: true)
+      ..addColumns([bookTags.tag])
+      ..where(bookTags.bookId.isInQuery(activeBookIds))
+      ..orderBy([OrderingTerm(expression: bookTags.tag)]);
+
+    return query.watch().map(
+          (rows) => rows
+              .map((row) => row.read(bookTags.tag))
+              .whereType<String>()
+              .where((tag) => tag.trim().isNotEmpty)
+              .toList(),
+        );
+  }
+
+  /// Watches strictly the books with active reading started (`in_progress`) for
+  /// the foreground Reading Desk ("Mesa de Leitura").
+  Stream<List<BookWithProgress>> watchInProgressBooks() {
+    final query = select(books).join([
+      leftOuterJoin(
+        readingProgresses,
+        readingProgresses.bookId.equalsExp(books.id),
+      ),
+    ])
+      ..where(
+        books.deletedAt.isNull() &
+            books.readingStatus.equals(ReadingStatus.inProgress.storageValue),
+      )
+      ..orderBy([
+        OrderingTerm.desc(readingProgresses.lastReadAt),
+        OrderingTerm.desc(books.updatedAt),
+      ]);
+
+    return query.watch().map(
+          (rows) => rows
+              .map(
+                (row) => BookWithProgress(
+                  book: row.readTable(books),
+                  progress: row.readTableOrNull(readingProgresses),
+                ),
+              )
+              .toList(),
+        );
+  }
+
   Stream<List<BookWithProgress>> watchFilteredBooks(BookFilter filter) {
     final query = select(books).join([
       leftOuterJoin(
@@ -212,6 +289,28 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     }
     if (filter.seriesName != null && filter.seriesName!.trim().isNotEmpty) {
       query.where(books.seriesName.equals(filter.seriesName!.trim()));
+    }
+    if (filter.tag != null && filter.tag!.trim().isNotEmpty) {
+      final trimmedTag = filter.tag!.trim().toLowerCase();
+      final matchingTagIds = selectOnly(bookTags)
+        ..addColumns([bookTags.bookId])
+        ..where(bookTags.tag.lower().equals(trimmedTag));
+      query.where(books.id.isInQuery(matchingTagIds));
+    }
+    if (filter.keyword != null && filter.keyword!.trim().isNotEmpty) {
+      final kw = filter.keyword!.trim().toLowerCase();
+      final tagMatches = selectOnly(bookTags)
+        ..addColumns([bookTags.bookId])
+        ..where(bookTags.tag.lower().contains(kw));
+      query.where(
+        books.title.lower().contains(kw) |
+            (books.author.isNotNull() & books.author.lower().contains(kw)) |
+            (books.aiSummary.isNotNull() &
+                books.aiSummary.lower().contains(kw)) |
+            (books.seriesName.isNotNull() &
+                books.seriesName.lower().contains(kw)) |
+            books.id.isInQuery(tagMatches),
+      );
     }
 
     query.orderBy(_buildOrdering(filter.sortOrder));

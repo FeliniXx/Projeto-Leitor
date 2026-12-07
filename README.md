@@ -17,7 +17,7 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 
 ---
 
-## Status Atual — Níveis 0A a 8 (Concluídos)
+## Status Atual — Níveis 0A a 9 (Concluídos)
 
 - **Nível 0A & 0B (Fundação Offline-First):**
   - Drift (SQLite) + triggers **FTS5** (`document_chunks_fts`) + fila `sync_queue_entries` com compactação por `(entity_type, entity_id)`.
@@ -61,12 +61,17 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
   - Gesto lateral de brilho somente por toque (`EdgeBrightnessGesture`, sem conflitar com S Pen ou swipe de página) e adaptação retrato (1 página) ↔ paisagem tablet (2 páginas).
   - Dicionário instantâneo offline (`OfflineDictionary`) + *"Perguntar ao Curador"* contextual (`WordLookupSheet`) utilizando o tom salvo em `curator_profiles` e trechos indexados do livro.
   - Refinamento do TTS (`TtsSegmenter`, `TtsOrchestrator.playContinuous`, `TtsPlaybackPlugin.kt`, `AppDelegate.swift`): narração contínua multipágina com prefetch paralelo, trava de idioma por livro, sincronia bidirecional com debounce e captura de destaque/post-it em 1 toque.
+- **Nível 9 (Biblioteca Histórica Viva, Menu de Configurações & "Hey, Curador!"):**
+  - Abertura cinematográfica leve em vetores 2D com parallax (`LibraryEntranceOverlay`, duração `< 1,5 s` em paralelo ao carregamento do Drift) e skip instantâneo ao toque em qualquer ponto ou desativação nas Configurações.
+  - Ambiente espacial da Home (`LibraryHomeView`, `BookshelfScreen`): **Mesa de Leitura** em primeiro plano (`ReadingDeskView`) exibindo exclusivamente livros `in_progress` prontos para retomada em 1 toque, e prateleiras navegáveis ao fundo filtráveis via botão superior direito (`LibraryFilterSheet`) por tema/prateleira, autor, assunto/tag, palavra-chave, série/volume, Favoritos, Para Ler, status, data e ordenação.
+  - Escuta 100% offline em primeiro plano desacoplada atrás de `WakeWordEngine` (`OfflineKeywordWakeWordEngine`, canal `projeto_leitor/wake_word`) para `"Hey, Curador!"` com saudação padronizada *"Olá, como posso ajudar?"*, painel `CuratorAssistantSheet` (botão dedicado ou voz) e roteador `CuratorVoiceRouter` equivalente ao filtro manual.
+  - Menu de Configurações persistido localmente (`SettingsScreen`, `AppSettings`, `FileAppSettingsStore`, `appSettingsProvider`) com toggles de animação de entrada, escuta `"Hey, Curador!"` (desligando o microfone imediatamente ao desativar), saudação falada do Curador, modo somente S Pen, limites e limpeza manual de cache LRU (`CacheEvictionService`) e preferências de sincronização em nuvem.
 
 ---
 
-## Roadmap Pós-Nível 8 (Próximo Marco)
+## Próximos Passos
 
-- **Nível 9 — Biblioteca Histórica Viva, Configurações & "Hey, Curador!":** abertura leve das portas da biblioteca (<1,5s com skip ao toque), Mesa de Leitura (`in_progress`) + prateleiras filtráveis ao fundo (botão e voz), `WakeWordEngine` offline (`"Hey, Curador!"` → `"Olá, como posso ajudar?"`) e Menu de Configurações completo.
+Todos os **Níveis 0A a 9** do roadmap técnico estão implementados e verificados com testes automatizados e CI.
 
 ---
 

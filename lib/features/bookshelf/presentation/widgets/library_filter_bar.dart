@@ -20,9 +20,10 @@ class LibraryFilterBar extends ConsumerWidget {
     final authorsAsync = ref.watch(distinctAuthorsProvider);
     final authors = authorsAsync.asData?.value ?? const <String>[];
 
-    final hasActiveFilter = filter.author != null ||
-        filter.status != null ||
-        datePreset != DateFilterPreset.all;
+    final hasActiveFilter = LibraryFilterState(
+      filter: filter,
+      datePreset: datePreset,
+    ).hasActiveFilter;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -81,6 +82,11 @@ class LibraryFilterBar extends ConsumerWidget {
                         author: filter.author,
                         status: filter.status,
                         shelfId: filter.shelfId,
+                        onlyFavorites: filter.onlyFavorites,
+                        onlyToRead: filter.onlyToRead,
+                        seriesName: filter.seriesName,
+                        tag: filter.tag,
+                        keyword: filter.keyword,
                         sortOrder: filter.sortOrder,
                         addedAfter: range.after,
                         addedBefore: range.before,

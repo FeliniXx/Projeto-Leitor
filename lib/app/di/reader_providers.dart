@@ -4,12 +4,14 @@ import '../../core/database/daos/books_dao.dart';
 import '../../features/reader/application/reader_controller.dart';
 import '../../features/reader/domain/reader_pane_state.dart';
 import 'database_providers.dart';
+import 'settings_providers.dart';
 
 /// Isolated per-pane & per-book [ReaderController] so two PDFs opened side by
 /// side (or the same PDF opened across two scenes/panes) maintain independent
 /// page index, zoom, color profile, and S Pen tools.
 final readerControllerProvider = Provider.autoDispose
     .family<ReaderController, ReaderPaneKey>((ref, key) {
+  final stylusOnly = ref.read(appSettingsProvider).stylusOnlyAnnotation;
   final controller = ReaderController(
     bookId: key.bookId,
     initialPage: key.initialPage,
@@ -17,6 +19,7 @@ final readerControllerProvider = Provider.autoDispose
     initialTtsLanguage: key.initialTtsLanguage,
     initialTtsPage: key.initialTtsPage,
     initialTtsSegmentIndex: key.initialTtsSegmentIndex,
+    initialStylusOnlyMode: stylusOnly,
     booksDao: ref.watch(booksDaoProvider),
     annotationsDao: ref.watch(annotationsDaoProvider),
   );

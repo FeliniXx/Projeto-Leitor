@@ -1,0 +1,285 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../app/di/core_providers.dart';
+import '../../../app/theme/reading_themes.dart';
+import '../../curator_search/domain/wake_word_engine.dart';
+
+/// Locally persisted Settings screen covering entrance animation, offline
+/// `"Hey, Curador!"` wake-word microphone control, S Pen stylus-only mode,
+/// LRU cache quotas & manual cleanup, and cloud sync preferences.
+class SettingsScreen extends ConsumerStatefulWidget {
+  const SettingsScreen({
+    super.key,
+    this.onOpenCloudSync,
+  });
+
+  final VoidCallback? onOpenCloudSync;
+
+  @override
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
+  bool _runningCacheCleanup = false;
+  String? _cacheStatusMessage;
+
+  Future<void> _enforceLruNow() async {
+    if (_runningCacheCleanup) return;
+    setState(() {
+      _runningCacheCleanup = true;
+      _cacheStatusMessage = null;
+    });
+    try {
+      final settings = ref.read(appSettingsProvider);
+      final protectedIds = ref.read(openReaderBooksProvider);
+      final report = await ref.read(cacheEvictionServiceProvider).enforceQuotas(
+            policy: settings.toCacheQuotaPolicy(),
+            protectedBookIds: protectedIds,
+          );
+      if (!mounted) return;
+      final mb = (report.totalFreedBytes / (1024 * 1024)).toStringAsFixed(1);
+      setState(() {
+        _cacheStatusMessage =
+            'Política LRU aplicada: ${report.evictedTtsFiles} áudios e '
+            '${report.offloadedBooks} PDFs descarregados ($mb MB liberados).';
+      });
+    } finally {
+      if (mounted) setState(() => _runningCacheCleanup = false);
+    }
+  }
+
+  Future<void> _clearTtsCacheNow() async {
+    if (_runningCacheCleanup) return;
+    setState(() {
+      _runningCacheCleanup = true;
+      _cacheStatusMessage = null;
+    });
+    try {
+      final protectedIds = ref.read(openReaderBooksProvider);
+      final report = await ref.read(cacheEvictionServiceProvider).clearTtsCache(
+            protectedBookIds: protectedIds,
+          );
+      if (!mounted) return;
+      final kb = (report.evictedTtsBytes / 1024).toStringAsFixed(0);
+      setState(() {
+        _cacheStatusMessage =
+            'Cache TTS limpo: ${report.evictedTtsFiles} clipes removidos ($kb KB).';
+      });
+    } finally {
+      if (mounted) setState(() => _runningCacheCleanup = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(appSettingsProvider);
+    final notifier = ref.read(appSettingsProvider.notifier);
+    final engine = ref.watch(wakeWordEngineProvider);
+    final wakeStateAsync = ref.watch(wakeWordStateProvider);
+    final currentWakeState = wakeStateAsync.asData?.value ?? engine.state;
+    final micActive =
+        settings.enableWakeWord && engine.isMicrophoneActive;
+
+    return Scaffold(
+      key: const ValueKey('settings-screen'),
+      appBar: AppBar(
+        title: const Text('Configurações'),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const _SectionHeader('Experiência da Biblioteca'),
+          Card(
+            color: AppPalettes.warmWoodLight,
+            child: Column(
+              children: [
+                SwitchListTile(
+                  key: const ValueKey('toggle-entrance-animation'),
+                  title: const Text('Animação de entrada das portas'),
+                  subtitle: const Text(
+                    'Abertura leve da biblioteca (<1,5s) ao iniciar. Toque na tela para pular.',
+                  ),
+                  value: settings.enableEntranceAnimation,
+                  onChanged: (v) => unawaited(notifier.setEntranceAnimation(v)),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  key: const ValueKey('toggle-wake-word'),
+                  title: const Text('Escuta offline "$kCuratorWakePhrase"'),
+                  subtitle: Text(
+                    micActive && currentWakeState == WakeWordState.listening
+                        ? 'Microfone ativo em primeiro plano (100% offline).'
+                        : settings.enableWakeWord &&
+                                currentWakeState == WakeWordState.unavailable
+                            ? 'Escuta ativada (motor nativo indisponível neste dispositivo).'
+                            : 'Microfone desligado — nenhuma escuta contínua ativa.',
+                  ),
+                  value: settings.enableWakeWord,
+                  onChanged: (v) => unawaited(notifier.setWakeWordEnabled(v)),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  key: const ValueKey('toggle-curator-voice'),
+                  title: const Text('Saudação em áudio do Curador'),
+                  subtitle: const Text(
+                    'Pronunciar "$kCuratorGreeting" ao acionar o Curador.',
+                  ),
+                  value: settings.curatorSpokenGreeting,
+                  onChanged: (v) =>
+                      unawaited(notifier.setCuratorSpokenGreeting(v)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          const _SectionHeader('Leitor PDF & S Pen'),
+          Card(
+            color: AppPalettes.warmWoodLight,
+            child: SwitchListTile(
+              key: const ValueKey('toggle-stylus-only'),
+              title: const Text('Modo somente caneta (S Pen) para anotar'),
+              subtitle: const Text(
+                'Ignora toques de dedo/palma durante escrita e destaque magnético.',
+              ),
+              value: settings.stylusOnlyAnnotation,
+              onChanged: (v) => unawaited(notifier.setStylusOnlyAnnotation(v)),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const _SectionHeader('Armazenamento & Cache LRU'),
+          Card(
+            color: AppPalettes.warmWoodLight,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Limite de cache TTS: ${settings.maxTtsCacheMb} MB',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Slider(
+                    key: const ValueKey('slider-tts-cache-mb'),
+                    value: settings.maxTtsCacheMb.toDouble(),
+                    min: 50,
+                    max: 1000,
+                    divisions: 19,
+                    label: '${settings.maxTtsCacheMb} MB',
+                    onChanged: (v) =>
+                        unawaited(notifier.setMaxTtsCacheMb(v.round())),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Limite de cache de PDFs locais: ${settings.maxPdfVaultMb} MB',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  Slider(
+                    key: const ValueKey('slider-pdf-vault-mb'),
+                    value: settings.maxPdfVaultMb.toDouble(),
+                    min: 256,
+                    max: 8192,
+                    divisions: 31,
+                    label: '${settings.maxPdfVaultMb} MB',
+                    onChanged: (v) =>
+                        unawaited(notifier.setMaxPdfVaultMb(v.round())),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      OutlinedButton.icon(
+                        key: const ValueKey('btn-apply-lru'),
+                        onPressed:
+                            _runningCacheCleanup ? null : _enforceLruNow,
+                        icon: const Icon(Icons.cleaning_services_outlined),
+                        label: const Text('Aplicar política LRU agora'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const ValueKey('btn-clear-tts-cache'),
+                        onPressed:
+                            _runningCacheCleanup ? null : _clearTtsCacheNow,
+                        icon: const Icon(Icons.audio_file_outlined),
+                        label: const Text('Limpar cache de áudio TTS'),
+                      ),
+                    ],
+                  ),
+                  if (_cacheStatusMessage != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _cacheStatusMessage!,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const _SectionHeader('Sincronização em Nuvem'),
+          Card(
+            color: AppPalettes.warmWoodLight,
+            child: Column(
+              children: [
+                SwitchListTile(
+                  key: const ValueKey('toggle-auto-sync'),
+                  title: const Text('Sincronização automática de deltas'),
+                  subtitle: const Text(
+                    'Envia progresso, marcadores, post-its e traços S Pen em segundo plano.',
+                  ),
+                  value: settings.autoSyncEnabled,
+                  onChanged: (v) => unawaited(notifier.setAutoSyncEnabled(v)),
+                ),
+                const Divider(height: 1),
+                SwitchListTile(
+                  key: const ValueKey('toggle-sync-wifi'),
+                  title: const Text('Sincronizar PDFs apenas via Wi-Fi'),
+                  subtitle: const Text(
+                    'Economiza dados móveis em downloads pesados da biblioteca pessoal.',
+                  ),
+                  value: settings.autoSyncOnWifiOnly,
+                  onChanged: settings.autoSyncEnabled
+                      ? (v) => unawaited(notifier.setAutoSyncOnWifiOnly(v))
+                      : null,
+                ),
+                if (widget.onOpenCloudSync != null) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(Icons.cloud_sync_outlined),
+                    title: const Text('Gerenciar Drive, OneDrive e Dropbox'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: widget.onOpenCloudSync,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 6),
+      child: Text(
+        title.toUpperCase(),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              letterSpacing: 0.9,
+              fontWeight: FontWeight.w700,
+              color: AppPalettes.inkPrimary.withValues(alpha: 0.7),
+            ),
+      ),
+    );
+  }
+}

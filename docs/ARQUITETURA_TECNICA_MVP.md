@@ -26,22 +26,24 @@ lib/
 │   │   ├── bookshelf_providers.dart
 │   │   ├── ai_curator_providers.dart
 │   │   ├── reader_providers.dart
+│   │   ├── settings_providers.dart
 │   │   ├── sync_providers.dart
 │   │   └── tts_focus_providers.dart
 │   └── theme/                  # Perfis visuais (Papel Natural, Sépia, Noturno, Alto Contraste)
 ├── core/
-│   ├── database/               # Drift tables v2 (incl. Bookmarks), DAOs (BookmarksDao), migrations e sync_queue_compactor.dart
+│   ├── database/               # Drift tables v2 (incl. Bookmarks), DAOs (BooksDao c/ tag/keyword/in_progress, BookmarksDao), migrations e sync_queue_compactor.dart
 │   ├── storage/                # FileVault (SHA-256 + assertSafeFileKey) e CacheEvictionService (LRU + TTL)
 │   ├── network/                # OAuth2 PKCE, SecureTokenStore, NetworkReachabilityProbe
-│   └── platform/               # PlatformChannels e FocusModeBridge (DND Android / Focus Filter iOS)
+│   └── platform/               # PlatformChannels (incl. wake_word) e FocusModeBridge (DND Android / Focus Filter iOS)
 └── features/
-    ├── bookshelf/              # domain/ (BookshelfMetrics, LibraryFilterState) + Estante + filtros
+    ├── bookshelf/              # domain/ + LibraryHomeView, LibraryEntranceOverlay, ReadingDeskView, LibraryFilterSheet, BookshelfScreen
+    ├── settings/               # AppSettings, FileAppSettingsStore e SettingsScreen
     ├── library_import/         # Seletor local, ImportBookService (offload + SHA-256 reconnect), PdfiumMetadataExtractor
     ├── sync/                   # CloudStorageProvider, SyncDeltaBundle v2, SyncEngine, CloudPathSanitizer
     ├── reader/                 # ReaderController, PdfViewportLayer, ReaderOverlaysStack, ReaderChrome, PdfPageCropCalculator, NavigationJumpHistory, ChapterProgressCalculator, OfflineDictionary, WordLookupSheet, SplitBookReaderScreen
     ├── annotations/            # TextLineIndex, StrokeModeClassifier (S Pen magnético vs escrita livre), StickyNoteOverlay
     ├── ai_indexing/            # BookIndexingPipeline (Isolate), TextChunker, EmbeddingProvider, LlmClient, AutoShelfService
-    ├── curator_search/         # HybridSearchEngine (BM25 + Cosseno via RRF), Curador animado e customização
+    ├── curator_search/         # HybridSearchEngine (BM25 + Cosseno via RRF), WakeWordEngine, CuratorVoiceRouter, CuratorAssistantSheet, Curador animado
     ├── tts_audio/              # TtsOrchestrator, HttpVoiceCloneClient, cache por SHA-256, TtsHighlightOverlay, TtsPlayerPanel
     └── focus_mode/             # FocusSessionController (Pomodoro) + FocusSessionSheet
 ```
@@ -207,7 +209,7 @@ Este é um dos diferenciais centrais do app e deve ser tratado com precisão geo
 
 ## 7. Roadmap de Implementação
 
-### Níveis 0A a 8 (Concluídos)
+### Níveis 0A a 9 (Concluídos)
 - [x] **Nível 0A & 0B:** Setup Flutter (Android/iOS), Drift + FTS5 + `sync_queue_entries`, `FileVault` (SHA-256 + validação anti-traversal) e `ImportBookService`.
 - [x] **Nível 1 (MVP):** Estante virtual física (lombadas recolhidas ↔ capas expandidas, marca-páginas vermelho contínuo), filtros combinados e Leitor PDF estilo livro.
 - [x] **Nível 2:** Motor híbrido S Pen (`TextLineIndex`, `StrokeModeClassifier`, `RepaintBoundary`, pressão, botão lateral, rejeição de palma) e post-its normalizados.
@@ -217,9 +219,7 @@ Este é um dos diferenciais centrais do app e deve ser tratado com precisão geo
 - [x] **Nível 6:** Saneamento de repositório/`.gitignore`/`pubspec.yaml`, desacoplamento completo de DI (`lib/app/di/` sem UI), consolidação de `core/platform` e `core/network`, compactação de `sync_queue_entries` nos DAOs e refatoração modular do `BookReaderScreen`.
 - [x] **Nível 7:** Migração Drift Schema v2 (`Bookmarks`, séries/favoritos/Para Ler/idioma TTS/`is_downloaded`, sincronia leitura↔áudio + snapshot tests), offload de PDF com reconexão via SHA-256, `CacheEvictionService` LRU/TTL, `UIApplicationSupportsMultipleScenes: true` no `Info.plist` e modo Multi-Documento / Tela Dividida com isolamento no Riverpod.
 - [x] **Nível 8:** Integração definitiva de TTS/Foco no `BookReaderScreen` refatorado, corte automático de margens + divisão de páginas duplas escaneadas (`PdfPageCropCalculator`/`PdfCroppedPageFrame`), `NavigationJumpHistory`, `ChapterProgressCalculator`, `EdgeBrightnessGesture`, `OfflineDictionary` + `WordLookupSheet` (*"Perguntar ao Curador"*), `TtsOrchestrator.playContinuous` multipágina com trava de idioma e destaque/post-it em 1 toque no `TtsPlayerPanel`.
-
-### Expansão Pós-Nível 8 (Planejado)
-- [ ] **Nível 9:** Abertura leve das portas da biblioteca histórica (<1,5s com skip ao toque), Mesa de Leitura (`in_progress`) + prateleiras filtráveis ao fundo (botão e voz), `WakeWordEngine` offline (`"Hey, Curador!"` → `"Olá, como posso ajudar?"`) e Menu de Configurações completo.
+- [x] **Nível 9:** Abertura leve das portas da biblioteca histórica (`LibraryEntranceOverlay`, `< 1,5 s` com skip ao toque), Mesa de Leitura (`ReadingDeskView`, apenas `in_progress`) + prateleiras filtráveis via botão superior direito (`LibraryFilterSheet`) e voz (`CuratorVoiceRouter`), `WakeWordEngine` 100% offline (`"Hey, Curador!"` → `"Olá, como posso ajudar?"`) com desligamento imediato do microfone e `SettingsScreen` persistido em `FileAppSettingsStore`.
 
 ---
 
