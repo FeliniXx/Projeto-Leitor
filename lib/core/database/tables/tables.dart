@@ -22,6 +22,7 @@ enum IndexingStatus {
   pending('pending'),
   localDone('local_done'),
   aiDone('ai_done'),
+  needsOcr('needs_ocr'),
   error('error');
 
   const IndexingStatus(this.storageValue);

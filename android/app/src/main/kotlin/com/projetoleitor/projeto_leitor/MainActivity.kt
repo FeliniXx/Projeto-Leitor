@@ -11,6 +11,7 @@ class MainActivity : FlutterActivity() {
     private var wakeWordPlugin: WakeWordPlugin? = null
     private var oauthBrowserPlugin: OAuthBrowserPlugin? = null
     private var networkStatusPlugin: NetworkStatusPlugin? = null
+    private var ocrPlugin: OcrPlugin? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -21,6 +22,7 @@ class MainActivity : FlutterActivity() {
         wakeWordPlugin = WakeWordPlugin(this, messenger)
         oauthBrowserPlugin = OAuthBrowserPlugin(this, messenger)
         networkStatusPlugin = NetworkStatusPlugin(applicationContext, messenger)
+        ocrPlugin = OcrPlugin(messenger)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -63,6 +65,8 @@ class MainActivity : FlutterActivity() {
         oauthBrowserPlugin = null
         networkStatusPlugin?.dispose()
         networkStatusPlugin = null
+        ocrPlugin?.dispose()
+        ocrPlugin = null
         super.onDestroy()
     }
 }

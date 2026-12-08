@@ -19,7 +19,7 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 
 ---
 
-## Status Atual — Níveis 0A a 14 (Concluídos)
+## Status Atual — Níveis 0A a 15 (Concluídos)
 
 - **Nível 0A & 0B (Fundação Offline-First):**
   - Drift (SQLite) + triggers **FTS5** (`document_chunks_fts`) + fila `sync_queue_entries` com compactação por `(entity_type, entity_id)`.
@@ -89,6 +89,10 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 - **Nível 14 (Sincronização de Binários PDF na Nuvem Sob Demanda + SHA-256):**
   - Serviço `CloudPdfTransferService` (`uploadBookPdf`, `downloadBookPdf`, `uploadPendingLocalBooks`) gravando `pdfs/<file_hash>.pdf` com deduplicação remota, trava *single-flight* por livro, verificação de integridade **SHA-256** via `FileVault.storePdfBytes` (`FileIntegrityException`) e respeito estrito à política `autoSyncOnWifiOnly` com *override* opcional para dados móveis.
   - Ações **Baixar PDF da nuvem** / **Enviar PDF para a nuvem** em `BookActionsSheet`, restauração in-place no `BookReaderScreen` (reabrindo o PDF imediatamente ao baixar) e botão **Backup de PDFs** em lote na `CloudSyncScreen`.
+- **Nível 15 (OCR Offline On-Device para PDFs Escaneados & Fila IA Automática):**
+  - Bridge nativa 100% offline no canal `projeto_leitor/ocr` (`OcrPlugin.kt` com Google ML Kit Latin bundled no Android e `OcrBridge` com Apple Vision `VNRecognizeTextRequest` no iOS) e contrato `OcrTextRecognizer` / `MethodChannelOcrTextRecognizer`.
+  - Fallback automático de OCR no `PdfrxPageTextExtractor`, no leitor S Pen (`BookReaderScreen._lineIndexForPage` convertendo caixas OCR em `TextLineIndex`), no `PdfrxTtsContentLoader` (leitura e destaque sincronizado em páginas escaneadas) e sinalização `IndexingStatus.needsOcr` no `BookIndexingPipeline`.
+  - Ação manual **Executar OCR / Reindexar texto** em `BookActionsSheet`, dreno automático não bloqueante da fila `ai_enrich` no `AppLifecycleState.resumed` (`AutoShelfService.processPendingEnrichmentQueueAsync`) quando `GEMINI_API_KEY` está configurada e painel **IA & OCR On-Device** em `SettingsScreen` (`watchPendingAiEnrichmentCount` + disparo manual).
 
 ---
 

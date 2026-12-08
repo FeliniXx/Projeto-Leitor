@@ -137,6 +137,15 @@ class BookIndexingPipeline {
       );
     }
 
+    if (companions.isEmpty && pages.isNotEmpty) {
+      await _searchDao.replaceBookChunksAndMarkIndexed(
+        bookId: bookId,
+        chunks: const [],
+        indexingStatus: IndexingStatus.needsOcr,
+      );
+      return 0;
+    }
+
     await _searchDao.replaceBookChunksAndMarkIndexed(
       bookId: bookId,
       chunks: companions,

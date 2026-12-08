@@ -17,4 +17,7 @@ abstract final class PlatformChannels {
 
   /// Active network metered / Wi-Fi state (ConnectivityManager / NWPathMonitor).
   static const String network = 'projeto_leitor/network';
+
+  /// Offline on-device OCR for scanned PDFs (ML Kit Android / Vision iOS).
+  static const String ocr = 'projeto_leitor/ocr';
 }

@@ -5,22 +5,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/di/core_providers.dart';
 import '../../../../core/database/daos/books_dao.dart';
+import '../../../../core/database/tables/tables.dart';
 import '../../../sync/application/cloud_pdf_transfer_service.dart';
 
 /// Bottom sheet exposing per-book organization controls (`isFavorite`,
-/// `isToRead`, series/volume, preferred TTS language), split-screen opening,
-/// local PDF offloading, and soft deletion without requiring `pdfrx`.
+/// `isToRead`, series/volume, preferred TTS language), OCR/reindexing trigger,
+/// split-screen opening, local PDF offloading, and soft deletion without
+/// requiring `pdfrx`.
 class BookActionsSheet extends ConsumerStatefulWidget {
   const BookActionsSheet({
     super.key,
     required this.item,
     this.onOpenInSplitScreen,
     this.onOffloadBook,
+    this.onRunOcr,
   });
 
   final BookWithProgress item;
   final ValueChanged<BookWithProgress>? onOpenInSplitScreen;
   final Future<void> Function(BookWithProgress item)? onOffloadBook;
+  final Future<void> Function(BookWithProgress item)? onRunOcr;
 
   @override
   ConsumerState<BookActionsSheet> createState() => _BookActionsSheetState();
@@ -97,6 +101,22 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
       return;
     }
 
+    setState(() => _busy = true);
+    try {
+      await handler(widget.item);
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _handleRunOcr() async {
+    final handler = widget.onRunOcr;
+    if (handler == null || _busy) return;
     setState(() => _busy = true);
     try {
       await handler(widget.item);
@@ -309,6 +329,26 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
                     ? null
                     : () => unawaited(_editSeriesAndLanguage()),
               ),
+              if (widget.onRunOcr != null && _isDownloaded)
+                ListTile(
+                  key: const ValueKey('action-run-ocr'),
+                  leading: const Icon(Icons.document_scanner_outlined),
+                  title: const Text('Executar OCR / Reindexar texto'),
+                  subtitle: Text(
+                    widget.item.book.indexingStatus ==
+                            IndexingStatus.needsOcr.storageValue
+                        ? 'PDF escaneado detectado — extrair texto offline'
+                        : 'Reprocessar páginas escaneadas via OCR offline',
+                  ),
+                  trailing: _busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : null,
+                  onTap: isTransferring ? null : () => unawaited(_handleRunOcr()),
+                ),
               if (!_isDownloaded)
                 ListTile(
                   key: const ValueKey('action-download-pdf-cloud'),

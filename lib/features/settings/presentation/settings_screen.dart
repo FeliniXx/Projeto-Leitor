@@ -25,6 +25,38 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _runningCacheCleanup = false;
   String? _cacheStatusMessage;
+  bool _drainingAiQueue = false;
+  String? _aiStatusMessage;
+
+  Future<void> _drainAiQueueNow() async {
+    if (_drainingAiQueue) return;
+    final autoShelf = ref.read(autoShelfServiceProvider);
+    if (!autoShelf.hasCloudLlm) {
+      setState(() {
+        _aiStatusMessage =
+            'Nenhuma chave GEMINI_API_KEY configurada. Classificação 100% offline ativa.';
+      });
+      return;
+    }
+
+    setState(() {
+      _drainingAiQueue = true;
+      _aiStatusMessage = null;
+    });
+    try {
+      final processed = await autoShelf.processPendingEnrichmentQueueAsync(
+        isOnline: ref.read(networkProbeProvider),
+      );
+      if (!mounted) return;
+      setState(() {
+        _aiStatusMessage = processed > 0
+            ? '$processed livro(s) enriquecido(s) com sucesso.'
+            : 'Nenhum item pendente processado no momento.';
+      });
+    } finally {
+      if (mounted) setState(() => _drainingAiQueue = false);
+    }
+  }
 
   Future<void> _enforceLruNow() async {
     if (_runningCacheCleanup) return;
@@ -275,6 +307,70 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ),
                 ],
               ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          const _SectionHeader('IA & OCR On-Device'),
+          Card(
+            color: AppPalettes.warmWoodLight,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Builder(
+                builder: (context) {
+                  final pendingAsync = ref.watch(pendingAiEnrichmentCountProvider);
+                  final pendingCount = pendingAsync.asData?.value ?? 0;
+                  final hasCloud = ref.watch(autoShelfServiceProvider).hasCloudLlm;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.document_scanner_outlined),
+                        title: Text('OCR Offline On-Device (ML Kit / Vision)'),
+                        subtitle: Text(
+                          'Extrai texto de PDFs escaneados para busca, TTS e marca-texto S Pen.',
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Fila de enriquecimento IA: $pendingCount '
+                        '${pendingCount == 1 ? 'pendente' : 'pendentes'}',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        hasCloud
+                            ? 'Gemini configurado — refina tags e prateleiras automaticamente ao retomar o app.'
+                            : 'Modo 100% offline — configure --dart-define=GEMINI_API_KEY para refinar na nuvem.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        key: const ValueKey('btn-drain-ai-queue'),
+                        onPressed: _drainingAiQueue ? null : _drainAiQueueNow,
+                        icon: _drainingAiQueue
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.auto_fix_high_outlined),
+                        label: const Text('Processar fila IA agora'),
+                      ),
+                      if (_aiStatusMessage != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          _aiStatusMessage!,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ],

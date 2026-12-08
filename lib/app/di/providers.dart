@@ -14,7 +14,9 @@ final pdfMetadataExtractorProvider = Provider<PdfMetadataExtractor>((ref) {
 });
 
 final pdfPageTextExtractorProvider = Provider<PdfPageTextExtractor>((ref) {
-  return const PdfrxPageTextExtractor();
+  return PdfrxPageTextExtractor(
+    ocrRecognizer: ref.watch(ocrTextRecognizerProvider),
+  );
 });
 
 final bookIndexingPipelineProvider = Provider<BookIndexingPipeline>((ref) {

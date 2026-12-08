@@ -170,6 +170,14 @@ class CuratorDao extends DatabaseAccessor<AppDatabase> with _$CuratorDaoMixin {
         .get();
   }
 
+  /// Watches the count of queued `ai_enrich` jobs waiting for cloud LLM refinement.
+  Stream<int> watchPendingAiEnrichmentCount() {
+    return (select(syncQueueEntries)
+          ..where((t) => t.entityType.equals('ai_enrich')))
+        .watch()
+        .map((rows) => rows.length);
+  }
+
   Future<void> completeAiEnrichmentJob(int queueEntryId) {
     return (delete(syncQueueEntries)
           ..where((t) => t.id.equals(queueEntryId)))

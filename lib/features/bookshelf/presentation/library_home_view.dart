@@ -35,6 +35,7 @@ class LibraryHomeView extends ConsumerStatefulWidget {
     this.onOpenSplitWorkspace,
     this.onOpenBookInSplit,
     this.onOffloadBook,
+    this.onRunOcr,
     this.onImportPdf,
     this.isImporting = false,
   });
@@ -47,6 +48,7 @@ class LibraryHomeView extends ConsumerStatefulWidget {
   final VoidCallback? onOpenSplitWorkspace;
   final ValueChanged<BookWithProgress>? onOpenBookInSplit;
   final Future<void> Function(BookWithProgress item)? onOffloadBook;
+  final Future<void> Function(BookWithProgress item)? onRunOcr;
   final VoidCallback? onImportPdf;
   final bool isImporting;
 
@@ -96,6 +98,14 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
       if (ref.read(activeCloudProviderTypeProvider) != null &&
           ref.read(appSettingsProvider).autoSyncEnabled) {
         unawaited(ref.read(syncEngineProvider).runAutoSync());
+      }
+      final autoShelf = ref.read(autoShelfServiceProvider);
+      if (autoShelf.hasCloudLlm) {
+        unawaited(
+          autoShelf.processPendingEnrichmentQueueAsync(
+            isOnline: ref.read(networkProbeProvider),
+          ),
+        );
       }
     }
   }
@@ -165,6 +175,7 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
           item: item,
           onOpenInSplitScreen: widget.onOpenBookInSplit,
           onOffloadBook: widget.onOffloadBook,
+          onRunOcr: widget.onRunOcr,
         ),
       ),
     );

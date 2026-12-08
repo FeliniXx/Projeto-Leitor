@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
 
+import '../../../app/di/ai_curator_providers.dart';
 import '../../../app/di/core_providers.dart';
 import '../../../app/theme/reading_themes.dart';
 import '../../../core/database/daos/books_dao.dart';
+import '../../ai_indexing/data/pdfrx_page_text_extractor.dart';
 import '../../annotations/data/pdfrx_text_line_adapter.dart';
 import '../../annotations/domain/text_line_index.dart';
 import '../../sync/application/cloud_pdf_transfer_service.dart';
@@ -118,7 +120,18 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       try {
         final page = document.pages[pageNumber - 1];
         final pageText = await page.loadStructuredText(ensureLoaded: true);
-        return PdfrxTextLineAdapter.buildIndex(pageText);
+        final index = PdfrxTextLineAdapter.buildIndex(pageText);
+        if (index.lines.isNotEmpty) return index;
+
+        final pngBytes = await renderPdfPagePngForOcr(page);
+        if (pngBytes == null || pngBytes.isEmpty) return index;
+        final ocrResult =
+            await ref.read(ocrTextRecognizerProvider).recognizePngBytes(pngBytes);
+        if (ocrResult.isEmpty) return index;
+        return ocrResult.toTextLineIndex(
+          pageWidth: page.width,
+          pageHeight: page.height,
+        );
       } catch (_) {
         return TextLineIndex(fragments: const []);
       }
@@ -422,7 +435,10 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                           bookTitle: widget.item.book.title,
                           controller: _controller,
                           isDoublePage: isDoublePage,
-                          ttsLoader: PdfrxTtsContentLoader(document).load,
+                          ttsLoader: PdfrxTtsContentLoader(
+                            document,
+                            ocrRecognizer: ref.read(ocrTextRecognizerProvider),
+                          ).load,
                           onJumpToPage: (page) =>
                               _jumpToPage(page, isDoublePage: isDoublePage),
                           onStepSpread: (delta) =>

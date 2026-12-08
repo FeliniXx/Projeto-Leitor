@@ -27,3 +27,8 @@
 -keep class android.support.v4.media.** { *; }
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**
+
+# Keep Google ML Kit Text Recognition (on-device bundled OCR)
+-keep class com.google.mlkit.vision.text.** { *; }
+-keep class com.google.mlkit.vision.common.** { *; }
+-dontwarn com.google.mlkit.**

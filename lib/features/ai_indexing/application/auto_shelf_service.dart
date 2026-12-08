@@ -6,7 +6,7 @@ import '../domain/llm_client.dart';
 /// Automatically extracts thematic tags and assigns books to AI-curated shelves,
 /// queuing cloud enrichment when offline.
 class AutoShelfService {
-  const AutoShelfService({
+  AutoShelfService({
     required CuratorDao curatorDao,
     required SearchDao searchDao,
     required BooksDao booksDao,
@@ -20,6 +20,11 @@ class AutoShelfService {
   final SearchDao _searchDao;
   final BooksDao _booksDao;
   final LlmClient _llmClient;
+  bool _draining = false;
+
+  /// `true` when a cloud [LlmClient] (e.g. Gemini) is configured instead of
+  /// the 100% offline heuristic fallback.
+  bool get hasCloudLlm => _llmClient is! OfflineCuratorLlmClient;
 
   /// Categorizes [bookId] using its metadata & representative chunks.
   ///
@@ -101,5 +106,58 @@ class AutoShelfService {
       }
     }
     return processed;
+  }
+
+  /// Asynchronous variant used on app resume and manual triggers with
+  /// concurrency guard and strict verification that cloud enrichment succeeded.
+  Future<int> processPendingEnrichmentQueueAsync({
+    required Future<bool> Function() isOnline,
+  }) async {
+    if (_draining || !hasCloudLlm) return 0;
+    _draining = true;
+    try {
+      if (!await isOnline()) return 0;
+      final pending = await _curatorDao.getPendingAiEnrichments();
+      if (pending.isEmpty) return 0;
+
+      final allBooks = await _booksDao
+          .watchFilteredBooks(const BookFilter())
+          .first;
+      final booksById = {
+        for (final item in allBooks) item.book.id: item.book,
+      };
+      var processed = 0;
+
+      for (final entry in pending) {
+        if (!await isOnline()) break;
+        final book = booksById[entry.entityId];
+        if (book == null) {
+          await _curatorDao.completeAiEnrichmentJob(entry.id);
+          continue;
+        }
+        try {
+          final result = await categorizeAndOrganize(
+            bookId: book.id,
+            title: book.title,
+            author: book.author,
+            isCloudAvailable: true,
+          );
+          if (!result.fromCloud) {
+            await _curatorDao.recordAiEnrichmentError(
+              entry.id,
+              'Resposta em fallback offline; item mantido na fila.',
+            );
+            continue;
+          }
+          await _curatorDao.completeAiEnrichmentJob(entry.id);
+          processed++;
+        } catch (err) {
+          await _curatorDao.recordAiEnrichmentError(entry.id, err.toString());
+        }
+      }
+      return processed;
+    } finally {
+      _draining = false;
+    }
   }
 }

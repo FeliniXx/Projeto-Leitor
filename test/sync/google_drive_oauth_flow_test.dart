@@ -12,6 +12,7 @@ import 'package:projeto_leitor/core/network/network_probe.dart';
 import 'package:projeto_leitor/core/network/oauth2_pkce_client.dart';
 import 'package:projeto_leitor/core/network/oauth_browser_launcher.dart';
 import 'package:projeto_leitor/core/network/secure_token_store.dart';
+import 'package:projeto_leitor/core/storage/device_id_store.dart';
 import 'package:projeto_leitor/features/settings/domain/app_settings.dart';
 import 'package:projeto_leitor/features/sync/application/sync_engine.dart';
 import 'package:projeto_leitor/features/sync/data/cloud_http_client.dart';
@@ -90,6 +91,20 @@ Future<void> _teardownDriftWidget(WidgetTester tester, AppDatabase db) async {
     () => Future<void>.delayed(const Duration(milliseconds: 25)),
   );
   await db.close();
+}
+
+Future<void> _pumpUntilFound(
+  WidgetTester tester,
+  Finder finder, {
+  int maxAttempts = 25,
+}) async {
+  for (var i = 0; i < maxAttempts; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+    if (finder.evaluate().isNotEmpty) return;
+  }
 }
 
 void main() {
@@ -403,6 +418,9 @@ void main() {
         ProviderScope(
           overrides: [
             appDatabaseProvider.overrideWithValue(db),
+            deviceIdStoreProvider.overrideWithValue(
+              InMemoryDeviceIdStore('dev-test-gdrive'),
+            ),
             appSettingsStoreProvider.overrideWithValue(settingsStore),
             secureTokenStoreProvider.overrideWithValue(tokenStore),
             oauthBrowserLauncherProvider.overrideWithValue(launcher),
@@ -427,11 +445,10 @@ void main() {
 
       // Tap Conectar on Google Drive while device is on metered cellular data.
       await tester.tap(find.byKey(const ValueKey('btn-connect-gdrive')));
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 30)),
+      await _pumpUntilFound(
+        tester,
+        find.byKey(const ValueKey('btn-sync-bypass-wifi')),
       );
-      await tester.pump();
 
       expect(find.byKey(const ValueKey('btn-disconnect-gdrive')), findsOneWidget);
       expect(find.textContaining('Aguardando Wi-Fi'), findsOneWidget);
@@ -443,22 +460,17 @@ void main() {
 
       // User overrides Wi-Fi-only policy manually -> delta is uploaded to Drive.
       await tester.tap(find.byKey(const ValueKey('btn-sync-bypass-wifi')));
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 30)),
-      );
-      await tester.pump();
+      await _pumpUntilFound(tester, find.textContaining('Sincronizado'));
 
       expect(find.textContaining('Sincronizado'), findsOneWidget);
       expect(cloudTransport.requests, isNotEmpty);
 
       // Tap Desconectar -> clears Keystore token and resets to idle offline.
       await tester.tap(find.byKey(const ValueKey('btn-disconnect-gdrive')));
-      await tester.pump();
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      await _pumpUntilFound(
+        tester,
+        find.textContaining('Modo 100% offline'),
       );
-      await tester.pump();
 
       expect(find.byKey(const ValueKey('btn-connect-gdrive')), findsOneWidget);
       expect(await tokenStore.read('gdrive'), isNull);

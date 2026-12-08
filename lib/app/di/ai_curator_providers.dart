@@ -4,6 +4,7 @@ import '../../core/database/app_database.dart';
 import '../../features/ai_indexing/application/auto_shelf_service.dart';
 import '../../features/ai_indexing/domain/embedding_provider.dart';
 import '../../features/ai_indexing/domain/llm_client.dart';
+import '../../features/ai_indexing/domain/ocr_text_recognizer.dart';
 import '../../features/curator_search/domain/hybrid_search_engine.dart';
 import 'database_providers.dart';
 
@@ -45,4 +46,12 @@ final hybridSearchEngineProvider = Provider<HybridSearchEngine>((ref) {
 
 final curatorProfileProvider = StreamProvider<CuratorProfile?>((ref) {
   return ref.watch(curatorDaoProvider).watchProfile();
+});
+
+final ocrTextRecognizerProvider = Provider<OcrTextRecognizer>((ref) {
+  return const MethodChannelOcrTextRecognizer();
+});
+
+final pendingAiEnrichmentCountProvider = StreamProvider<int>((ref) {
+  return ref.watch(curatorDaoProvider).watchPendingAiEnrichmentCount();
 });

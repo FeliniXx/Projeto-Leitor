@@ -7,6 +7,7 @@ import Security
 import Speech
 import AuthenticationServices
 import Network
+import Vision
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -16,6 +17,7 @@ import Network
   private var wakeWordBridge: WakeWordBridge?
   private var oauthBrowserBridge: OAuthBrowserBridge?
   private var networkStatusBridge: NetworkStatusBridge?
+  private var ocrBridge: OcrBridge?
 
   override func application(
     _ application: UIApplication,
@@ -35,6 +37,7 @@ import Network
       wakeWordBridge = WakeWordBridge(messenger: messenger)
       oauthBrowserBridge = OAuthBrowserBridge(messenger: messenger)
       networkStatusBridge = NetworkStatusBridge(messenger: messenger)
+      ocrBridge = OcrBridge(messenger: messenger)
     }
   }
 }
@@ -703,5 +706,85 @@ final class NetworkStatusBridge: NSObject {
 
   deinit {
     monitor.cancel()
+  }
+}
+
+// MARK: - On-Device Offline OCR (channel `projeto_leitor/ocr`)
+
+final class OcrBridge: NSObject {
+  private let channel: FlutterMethodChannel
+  private let queue = DispatchQueue(label: "com.projetoleitor.ocr.vision", qos: .userInitiated)
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "projeto_leitor/ocr", binaryMessenger: messenger)
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      self?.handle(call, result: result)
+    }
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "recognizeText" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    let args = call.arguments as? [String: Any] ?? [:]
+    guard let typedData = args["pngBytes"] as? FlutterStandardTypedData,
+          !typedData.data.isEmpty,
+          let uiImage = UIImage(data: typedData.data),
+          let cgImage = uiImage.cgImage else {
+      result([String: Any]())
+      return
+    }
+
+    queue.async {
+      let request = VNRecognizeTextRequest { request, error in
+        if let error {
+          DispatchQueue.main.async {
+            result(FlutterError(code: "OCR_FAILED", message: error.localizedDescription, details: nil))
+          }
+          return
+        }
+        let observations = request.results as? [VNRecognizedTextObservation] ?? []
+        var lines: [[String: Any]] = []
+        var fullTextParts: [String] = []
+
+        for observation in observations {
+          guard let candidate = observation.topCandidates(1).first else { continue }
+          let text = candidate.string.trimmingCharacters(in: .whitespacesAndNewlines)
+          if text.isEmpty { continue }
+          fullTextParts.append(text)
+          // Vision uses bottom-left origin; convert to top-left normalized [0..1].
+          let box = observation.boundingBox
+          lines.append([
+            "text": text,
+            "left": min(max(Double(box.minX), 0.0), 1.0),
+            "top": min(max(Double(1.0 - box.maxY), 0.0), 1.0),
+            "right": min(max(Double(box.maxX), 0.0), 1.0),
+            "bottom": min(max(Double(1.0 - box.minY), 0.0), 1.0),
+          ])
+        }
+
+        let payload: [String: Any] = [
+          "text": fullTextParts.joined(separator: "\n"),
+          "lines": lines,
+        ]
+        DispatchQueue.main.async {
+          result(payload)
+        }
+      }
+      request.recognitionLevel = .accurate
+      request.usesLanguageCorrection = true
+      request.recognitionLanguages = ["pt-BR", "en-US"]
+
+      let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+      do {
+        try handler.perform([request])
+      } catch {
+        DispatchQueue.main.async {
+          result(FlutterError(code: "OCR_FAILED", message: error.localizedDescription, details: nil))
+        }
+      }
+    }
   }
 }

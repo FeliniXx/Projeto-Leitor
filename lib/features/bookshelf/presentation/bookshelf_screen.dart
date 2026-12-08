@@ -79,6 +79,32 @@ class _BookshelfScreenState extends ConsumerState<BookshelfScreen> {
     );
   }
 
+  Future<void> _runOcrAndReindex(BookWithProgress item) async {
+    final path = item.book.localPdfPath;
+    if (path == null || !File(path).existsSync()) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('PDF local não encontrado para executar OCR.'),
+        ),
+      );
+      return;
+    }
+
+    final chunkCount = await ref.read(bookIndexingPipelineProvider).indexPdfBook(
+          bookId: item.book.id,
+          pdfPath: path,
+          title: item.book.title,
+          author: item.book.author,
+          isCloudAvailable: ref.read(autoShelfServiceProvider).hasCloudLlm,
+        );
+    if (!mounted) return;
+    final message = chunkCount > 0
+        ? 'OCR & indexação concluídos: $chunkCount trechos pesquisáveis para busca e TTS.'
+        : 'Nenhum texto legível encontrado nas páginas do PDF.';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
   List<BookWithProgress> _collectDownloadedBooks() {
     final groups = ref.read(bookshelfGroupsProvider).asData?.value ?? const [];
     final seenIds = <String>{};
@@ -175,6 +201,7 @@ class _BookshelfScreenState extends ConsumerState<BookshelfScreen> {
       onOpenSplitWorkspace: () => unawaited(_openSplitScreen()),
       onOpenBookInSplit: (item) => unawaited(_openSplitScreen(primary: item)),
       onOffloadBook: _offloadBook,
+      onRunOcr: _runOcrAndReindex,
       onOpenBook: (item) {
         unawaited(
           Navigator.of(context).push(
