@@ -70,9 +70,11 @@ class _LibraryEntranceOverlayState extends State<LibraryEntranceOverlay>
 
           return Opacity(
             opacity: fadeOut,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
+            child: Material(
+              type: MaterialType.transparency,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
                 // Background depth hall with distant wood shelves (parallax).
                 CustomPaint(
                   painter: _HistoricalHallPainter(
@@ -169,6 +171,7 @@ class _LibraryEntranceOverlayState extends State<LibraryEntranceOverlay>
                   ),
                 ),
               ],
+            ),
             ),
           );
         },
