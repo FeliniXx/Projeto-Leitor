@@ -6,25 +6,31 @@ import '../../../app/theme/reading_themes.dart';
 import '../../../core/database/daos/books_dao.dart';
 import '../../curator_search/domain/curator_avatar_config.dart';
 import '../../curator_search/domain/wake_word_engine.dart';
-import '../../curator_search/presentation/widgets/curator_avatar_widget.dart';
 import '../domain/bookshelf_metrics.dart';
+import 'widgets/curator_desk_stage.dart';
 import 'widgets/red_ribbon_bookmark.dart';
 
-/// Foreground "Mesa de Leitura" showcasing exclusively books currently in
-/// progress (`readingStatus == in_progress`) for 1-tap resume, alongside the
-/// Curator dock ("Hey, Curador!" indicator + activation button).
+/// Foreground "Mesa de Leitura" showcasing:
+/// 1. [CuratorDeskStage]: Librarian behind the desk presenting books with an
+///    open upward palm + the user's loaded digital collection on background shelves.
+/// 2. The physical walnut desk surface holding strictly `in_progress` books for
+///    1-tap resume.
 class ReadingDeskView extends StatelessWidget {
   const ReadingDeskView({
     super.key,
     required this.inProgressBooks,
     required this.onResumeBook,
     required this.onActivateCurator,
+    this.collectionBooks = const [],
+    this.animatePresentation = true,
     this.avatarConfig = const CuratorAvatarConfig(),
     this.wakeWordEnabled = false,
     this.wakeWordState = WakeWordState.stopped,
   });
 
   final List<BookWithProgress> inProgressBooks;
+  final List<BookWithProgress> collectionBooks;
+  final bool animatePresentation;
   final ValueChanged<BookWithProgress> onResumeBook;
   final VoidCallback onActivateCurator;
   final CuratorAvatarConfig avatarConfig;
@@ -33,213 +39,46 @@ class ReadingDeskView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isListening =
-        wakeWordEnabled && wakeWordState == WakeWordState.listening;
-
     return Container(
       key: const ValueKey('reading-desk-view'),
       margin: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFDFCCA8), Color(0xFFCFB389)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFDFCCA8), Color(0xFFC8A579)],
         ),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: const Color(0xFF9C7B56).withValues(alpha: 0.7),
+          color: const Color(0xFF8C6642).withValues(alpha: 0.78),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.14),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+            color: Colors.black.withValues(alpha: 0.16),
+            blurRadius: 12,
+            offset: const Offset(0, 5),
           ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 88),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: Image.asset(
-                      'assets/flow/scenes/library_desk_scene.jpg',
-                      fit: BoxFit.cover,
-                      alignment: const Alignment(0, -0.30),
-                      errorBuilder: (_, __, ___) => Container(
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [Color(0xFF5D3A22), Color(0xFF8C623E)],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.centerLeft,
-                          end: Alignment.centerRight,
-                          colors: [
-                            const Color(0xFF2B1B10).withValues(alpha: 0.78),
-                            const Color(0xFF2B1B10).withValues(alpha: 0.35),
-                            const Color(0xFF2B1B10).withValues(alpha: 0.65),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.menu_book_rounded,
-                                    size: 18,
-                                    color: Color(0xFFF6EFE2),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Flexible(
-                                    child: Text(
-                                      'Mesa de Leitura',
-                                      overflow: TextOverflow.ellipsis,
-                                      style:
-                                          theme.textTheme.titleMedium?.copyWith(
-                                        fontWeight: FontWeight.w800,
-                                        color: const Color(0xFFFBF5E6),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                inProgressBooks.isEmpty
-                                    ? 'Nenhum livro em andamento no momento'
-                                    : '${inProgressBooks.length} '
-                                        '${inProgressBooks.length == 1 ? 'leitura ativa' : 'leituras ativas'} '
-                                        'para retomar em 1 toque',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: const Color(0xFFEDE0CA),
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFBF5E6)
-                                      .withValues(alpha: 0.94),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: const Color(0xFF7A5636),
-                                  ),
-                                ),
-                                child: const Text(
-                                  'Bem-vindo! Pronto para ler?',
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppPalettes.inkPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        InkWell(
-                          key: const ValueKey('curator-activate-button'),
-                          onTap: onActivateCurator,
-                          borderRadius: BorderRadius.circular(999),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppPalettes.warmWoodLight
-                                  .withValues(alpha: 0.96),
-                              borderRadius: BorderRadius.circular(999),
-                              border:
-                                  Border.all(color: AppPalettes.shelfLedge),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                CuratorAvatarWidget(
-                                  config: avatarConfig,
-                                  expression: isListening
-                                      ? CuratorExpression.listening
-                                      : CuratorExpression.idle,
-                                  size: 32,
-                                ),
-                                const SizedBox(width: 6),
-                                Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      'Curador',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppPalettes.inkPrimary,
-                                      ),
-                                    ),
-                                    if (wakeWordEnabled)
-                                      Text(
-                                        isListening
-                                            ? '"Hey, Curador!" ativo'
-                                            : 'Voz aguardando',
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          color: isListening
-                                              ? AppPalettes.ribbonRed
-                                              : AppPalettes.inkPrimary
-                                                  .withValues(alpha: 0.65),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+          CuratorDeskStage(
+            collectionBooks: collectionBooks,
+            avatarConfig: avatarConfig,
+            wakeWordEnabled: wakeWordEnabled,
+            wakeWordState: wakeWordState,
+            triggerPresentation: animatePresentation,
+            activeReadingCount: inProgressBooks.length,
+            onActivateCurator: onActivateCurator,
           ),
           const SizedBox(height: 10),
           if (inProgressBooks.isEmpty)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: AppPalettes.warmWoodLight.withValues(alpha: 0.7),
+                color: AppPalettes.warmWoodLight.withValues(alpha: 0.85),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const Text(

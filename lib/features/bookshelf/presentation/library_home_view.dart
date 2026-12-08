@@ -205,9 +205,26 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
     final showEntrance =
         settings.enableEntranceAnimation && !_entranceDismissed;
 
+    final seenBookIds = <String>{};
+    final collectionBooks = <BookWithProgress>[];
+    final loadedGroups = groupsAsync.asData?.value;
+    if (loadedGroups != null) {
+      for (final group in loadedGroups) {
+        for (final item in group.books) {
+          if (seenBookIds.add(item.book.id)) {
+            collectionBooks.add(item);
+          }
+        }
+      }
+    }
+
     return Stack(
       children: [
-        Scaffold(
+        AnimatedOpacity(
+          opacity: showEntrance ? 0.0 : 1.0,
+          duration: const Duration(milliseconds: 520),
+          curve: Curves.easeInOut,
+          child: Scaffold(
           appBar: AppBar(
             title: const Text('Estante Inteligente'),
             actions: [
@@ -262,6 +279,8 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
                   child: ReadingDeskView(
                     inProgressBooks:
                         inProgressAsync.asData?.value ?? const [],
+                    collectionBooks: collectionBooks,
+                    animatePresentation: !showEntrance,
                     avatarConfig: avatarConfig,
                     wakeWordEnabled: settings.enableWakeWord,
                     wakeWordState: wakeState,
@@ -361,6 +380,7 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
                       : const Icon(Icons.add),
                   label: const Text('Importar PDF'),
                 ),
+          ),
         ),
         if (showEntrance)
           Positioned.fill(
