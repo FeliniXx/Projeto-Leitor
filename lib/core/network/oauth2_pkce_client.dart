@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 
+import 'oauth_browser_launcher.dart';
 import 'secure_token_store.dart';
 
 /// Raised only when credentials are permanently rejected (`invalid_grant`) and
@@ -52,7 +53,7 @@ class OAuth2ProviderConfig {
 
   factory OAuth2ProviderConfig.googleDrive({
     required String clientId,
-    String redirectUri = 'com.projetoleitor://oauth2redirect/gdrive',
+    String redirectUri = 'com.projetoleitor.app:/oauth2redirect',
   }) {
     return OAuth2ProviderConfig(
       providerId: 'gdrive',
@@ -136,6 +137,16 @@ class PkcePair {
     final digest = sha256.convert(ascii.encode(verifier));
     return base64Url.encode(digest.bytes).replaceAll('=', '');
   }
+
+  /// Generates a cryptographically secure URL-safe `state` token for CSRF protection.
+  static String generateState({Random? random, int length = 32}) {
+    final rng = random ?? Random.secure();
+    final safeLen = length.clamp(16, 128);
+    return List<String>.generate(
+      safeLen,
+      (_) => _alphabet[rng.nextInt(_alphabet.length)],
+    ).join();
+  }
 }
 
 class OAuthHttpResponse {
@@ -215,6 +226,43 @@ class OAuth2PkceClient {
       ...config.extraAuthParams,
     };
     return config.authorizationEndpoint.replace(queryParameters: params);
+  }
+
+  /// Launches the interactive OAuth 2.0 PKCE flow via [launcher], validates the
+  /// returned `state`, exchanges the authorization `code`, and stores tokens.
+  Future<OAuthTokenSet> authenticateInteractive({
+    required OAuth2ProviderConfig config,
+    required OAuthBrowserLauncher launcher,
+    PkcePair? pkce,
+    String? state,
+  }) async {
+    final effectivePkce = pkce ?? PkcePair.generate();
+    final effectiveState = state ?? PkcePair.generateState();
+    final authUrl = buildAuthorizationUrl(
+      config: config,
+      pkce: effectivePkce,
+      state: effectiveState,
+    );
+    final callbackScheme = Uri.parse(config.redirectUri).scheme;
+    if (callbackScheme.isEmpty) {
+      throw const OAuthBrowserException(
+        'Redirect URI sem scheme válido.',
+        code: 'invalid_redirect_uri',
+      );
+    }
+    final callbackUri = await launcher.authorize(
+      authorizationUrl: authUrl,
+      callbackScheme: callbackScheme,
+    );
+    final parsed = parseOAuthCallback(
+      callbackUri: callbackUri,
+      expectedState: effectiveState,
+    );
+    return exchangeAuthorizationCode(
+      config: config,
+      code: parsed.code,
+      codeVerifier: effectivePkce.codeVerifier,
+    );
   }
 
   /// Exchanges an authorization [code] + [codeVerifier] for tokens and stores them securely.

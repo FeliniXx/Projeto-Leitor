@@ -5,6 +5,7 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 ## Documentação
 
 - [Arquitetura Técnica e Especificação do MVP](docs/ARQUITETURA_TECNICA_MVP.md)
+- [Configuração Google Drive OAuth 2.0 (PKCE + AppData)](docs/CONFIGURACAO_GOOGLE_DRIVE_OAUTH.md)
 - [CI (GitHub Actions)](.github/workflows/ci.yml)
 
 ---
@@ -17,7 +18,7 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 
 ---
 
-## Status Atual — Níveis 0A a 10 (Concluídos)
+## Status Atual — Níveis 0A a 11 (Concluídos)
 
 - **Nível 0A & 0B (Fundação Offline-First):**
   - Drift (SQLite) + triggers **FTS5** (`document_chunks_fts`) + fila `sync_queue_entries` com compactação por `(entity_type, entity_id)`.
@@ -72,12 +73,15 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
   - Espelho iOS (`WakeWordBridge` em `AppDelegate.swift` + `Info.plist`) com `SFSpeechRecognizer` (`requiresOnDeviceRecognition = true`), autorização sob demanda e encerramento imediato em `willResignActiveNotification` / `didEnterBackgroundNotification`.
   - Tratamento explícito de `WakeWordState.permissionDenied` (`settings_providers.dart`, `SettingsScreen`, `LibraryHomeView`) revertendo o toggle sem loop de prompt e preservando diálogos ativos de permissão do SO.
   - Ajuste de memória do Gradle (`android/gradle.properties`, heap 2 GB) e geração validada de `app-debug.apk` com `libpdfium.so` e `libsqlite3.so` empacotados (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
+- **Nível 11 (Sincronização Real Google Drive `AppData` com OAuth2 PKCE + Deep Link):**
+  - Canais nativos `projeto_leitor/oauth` (`OAuthBrowserPlugin.kt` com Chrome Custom Tabs / `onNewIntent` no Android e `OAuthBrowserBridge` com `ASWebAuthenticationSession` no iOS) e `projeto_leitor/network` (`NetworkStatusPlugin.kt` / `NWPathMonitor`), com deep link `com.projetoleitor.app:/oauth2redirect` registrado em `AndroidManifest.xml` e `Info.plist`.
+  - Fluxo interativo `OAuth2PkceClient.authenticateInteractive` com PKCE `S256`, proteção CSRF por `state`, tratamento de cancelamento (`OAuthBrowserCancelledException`) e armazenamento cifrado no Keystore/Keychain (`SecureTokenPlugin.kt` / `SecureTokenBridge`).
+  - Conexão real de `GoogleDriveProvider` (`appDataFolder`) no DI (`sync_providers.dart`, `--dart-define=GOOGLE_DRIVE_CLIENT_ID`), hidratação offline sem chamadas de rede no boot, políticas `autoSyncEnabled` e `autoSyncOnWifiOnly` (`SyncStatus.waitingForWifi` no `SyncEngine` e retomada em `LibraryHomeView`), botão manual para dados móveis na `CloudSyncScreen` e guia [CONFIGURACAO_GOOGLE_DRIVE_OAUTH.md](docs/CONFIGURACAO_GOOGLE_DRIVE_OAUTH.md).
 
 ---
 
-## Reta Final para Uso em Dispositivo (Níveis 11 a 12 — Planejado)
+## Reta Final para Uso em Dispositivo (Nível 12 — Planejado)
 
-- **Nível 11 — Sincronização Real Google Drive (`AppData`) com OAuth2 PKCE + Deep Link:** lançador OAuth2 PKCE nativo (`OAuthBrowserPlugin.kt` / `ASWebAuthenticationSession` com callback `com.projetoleitor.app:/oauth2redirect`), conexão real de `GoogleDriveProvider` via `--dart-define` (`GOOGLE_DRIVE_CLIENT_ID`), fluxo **Conectar / Desconectar** na `CloudSyncScreen` respeitando `autoSyncEnabled` / `autoSyncOnWifiOnly` e guia `docs/CONFIGURACAO_GOOGLE_DRIVE_OAUTH.md`.
 - **Nível 12 — Identidade Visual, APK Release Assinado & Validação em Hardware Real:** nome definitivo (**Leitor Inteligente**), ícone adaptativo Android + `AppIcon` iOS, *splash screen* nativa (`#F3ECE1`), configuração de assinatura de release via `android/key.properties` + ProGuard/R8, geração de `flutter build apk --release` e roteiro `docs/CHECKLIST_TESTE_DISPOSITIVO.md`.
 
 ---

@@ -82,9 +82,14 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
     } else if (state == AppLifecycleState.inactive &&
         engine.isMicrophoneActive) {
       unawaited(engine.stopListening());
-    } else if (state == AppLifecycleState.resumed &&
-        ref.read(appSettingsProvider).enableWakeWord) {
-      unawaited(engine.startListening(requestPermission: false));
+    } else if (state == AppLifecycleState.resumed) {
+      if (ref.read(appSettingsProvider).enableWakeWord) {
+        unawaited(engine.startListening(requestPermission: false));
+      }
+      if (ref.read(activeCloudProviderTypeProvider) != null &&
+          ref.read(appSettingsProvider).autoSyncEnabled) {
+        unawaited(ref.read(syncEngineProvider).runAutoSync());
+      }
     }
   }
 

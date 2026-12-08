@@ -4,20 +4,54 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/di/core_providers.dart';
-import '../../../core/network/oauth2_pkce_client.dart';
 import '../application/sync_engine.dart';
 import '../domain/cloud_storage_provider.dart';
 
 /// Cloud synchronization configuration & status screen (Google Drive, OneDrive, Dropbox).
-class CloudSyncScreen extends ConsumerWidget {
+class CloudSyncScreen extends ConsumerStatefulWidget {
   const CloudSyncScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CloudSyncScreen> createState() => _CloudSyncScreenState();
+}
+
+class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
+  CloudProviderType? _connectingProvider;
+
+  Future<void> _handleConnect(CloudProviderType type) async {
+    if (_connectingProvider != null) return;
+    setState(() => _connectingProvider = type);
+    try {
+      final result = await ref.read(cloudSyncControllerProvider).connect(type);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(result.message)),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _connectingProvider = null);
+      }
+    }
+  }
+
+  Future<void> _handleDisconnect(CloudProviderType type) async {
+    await ref.read(cloudSyncControllerProvider).disconnect(type);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${type.label} desconectado. Modo 100% offline mantido.'),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final activeType = ref.watch(activeCloudProviderTypeProvider);
     final pendingCount = ref.watch(pendingCloudSyncCountProvider).value ?? 0;
     final syncState = ref.watch(syncStateProvider).value ?? const SyncState.idle();
-    final engine = ref.watch(syncEngineProvider);
+    final settings = ref.watch(appSettingsProvider);
+    final env = ref.watch(cloudOAuthEnvironmentProvider);
+    final controller = ref.read(cloudSyncControllerProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -52,6 +86,12 @@ class CloudSyncScreen extends ConsumerWidget {
                     'Alterações pendentes na fila offline: $pendingCount',
                     style: Theme.of(context).textTheme.bodyMedium,
                   ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Sincronização automática: ${settings.autoSyncEnabled ? "Ativada" : "Desativada"} • '
+                    'Somente Wi-Fi: ${settings.autoSyncOnWifiOnly ? "Ativado" : "Desativado"}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                   if (syncState.lastError != null) ...[
                     const SizedBox(height: 6),
                     Text(
@@ -68,13 +108,28 @@ class CloudSyncScreen extends ConsumerWidget {
                     ),
                   ],
                   const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: activeType == null ||
-                            syncState.status == SyncStatus.syncing
-                        ? null
-                        : () => unawaited(engine.syncNow()),
-                    icon: const Icon(Icons.sync),
-                    label: const Text('Sincronizar agora'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        key: const ValueKey('btn-sync-now'),
+                        onPressed: activeType == null ||
+                                syncState.status == SyncStatus.syncing
+                            ? null
+                            : () => unawaited(controller.syncManual()),
+                        icon: const Icon(Icons.sync),
+                        label: const Text('Sincronizar agora'),
+                      ),
+                      if (syncState.status == SyncStatus.waitingForWifi)
+                        TextButton(
+                          key: const ValueKey('btn-sync-bypass-wifi'),
+                          onPressed: () => unawaited(
+                            controller.syncManual(bypassWifiOnly: true),
+                          ),
+                          child: const Text('Sincronizar usando dados móveis'),
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -87,43 +142,60 @@ class CloudSyncScreen extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           for (final type in CloudProviderType.values)
-            Card(
-              child: ListTile(
-                leading: Icon(_providerIcon(type)),
-                title: Text(type.label),
-                subtitle: Text(type.storageScopeLabel),
-                trailing: activeType == type
-                    ? TextButton(
-                        onPressed: () {
-                          ref
-                              .read(activeCloudProviderTypeProvider.notifier)
-                              .select(null);
-                          unawaited(
-                            ref.read(oauth2PkceClientProvider).disconnect(type.id),
-                          );
-                        },
-                        child: const Text('Desconectar'),
-                      )
-                    : FilledButton.tonal(
-                        onPressed: () {
-                          ref
-                              .read(activeCloudProviderTypeProvider.notifier)
-                              .select(type);
-                          final pkce = PkcePair.generate();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                '${type.label} selecionado (PKCE S256 pronto: '
-                                '${pkce.codeChallenge.substring(0, 8)}…).',
-                              ),
-                            ),
-                          );
-                        },
-                        child: const Text('Conectar'),
-                      ),
-              ),
+            _buildProviderCard(
+              type: type,
+              activeType: activeType,
+              configured: env.isConfigured(type),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildProviderCard({
+    required CloudProviderType type,
+    required CloudProviderType? activeType,
+    required bool configured,
+  }) {
+    final isConnected = activeType == type;
+    final isConnecting = _connectingProvider == type;
+    final defineKey = switch (type) {
+      CloudProviderType.googleDrive => 'GOOGLE_DRIVE_CLIENT_ID',
+      CloudProviderType.oneDrive => 'ONEDRIVE_CLIENT_ID',
+      CloudProviderType.dropbox => 'DROPBOX_CLIENT_ID',
+    };
+    final subtitleText = isConnected
+        ? '${type.storageScopeLabel} • Conectado'
+        : configured
+            ? type.storageScopeLabel
+            : '${type.storageScopeLabel} • Configure --dart-define=$defineKey';
+
+    return Card(
+      child: ListTile(
+        leading: Icon(_providerIcon(type)),
+        title: Text(type.label),
+        subtitle: Text(subtitleText),
+        trailing: isConnected
+            ? TextButton(
+                key: ValueKey('btn-disconnect-${type.id}'),
+                onPressed: _connectingProvider != null
+                    ? null
+                    : () => unawaited(_handleDisconnect(type)),
+                child: const Text('Desconectar'),
+              )
+            : FilledButton.tonal(
+                key: ValueKey('btn-connect-${type.id}'),
+                onPressed: _connectingProvider != null
+                    ? null
+                    : () => unawaited(_handleConnect(type)),
+                child: isConnecting
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Conectar'),
+              ),
       ),
     );
   }
@@ -138,6 +210,7 @@ class CloudSyncScreen extends ConsumerWidget {
         SyncStatus.syncing => Icons.sync,
         SyncStatus.synced => Icons.cloud_done_outlined,
         SyncStatus.offline => Icons.cloud_off_outlined,
+        SyncStatus.waitingForWifi => Icons.wifi_off_outlined,
         SyncStatus.authRequired => Icons.lock_reset,
         SyncStatus.error => Icons.error_outline,
         SyncStatus.idle => Icons.cloud_queue_outlined,
@@ -145,6 +218,7 @@ class CloudSyncScreen extends ConsumerWidget {
 
   Color _statusColor(SyncStatus status) => switch (status) {
         SyncStatus.synced => Colors.green.shade700,
+        SyncStatus.waitingForWifi => Colors.amber.shade800,
         SyncStatus.authRequired || SyncStatus.error => Colors.orange.shade800,
         _ => Colors.blueGrey,
       };
@@ -155,6 +229,7 @@ class CloudSyncScreen extends ConsumerWidget {
         SyncStatus.synced =>
           'Sincronizado (${state.lastPushedCount} enviados, ${state.lastMergedCount} mesclados)',
         SyncStatus.offline => 'Sem rede — fila offline preservada',
+        SyncStatus.waitingForWifi => 'Aguardando Wi-Fi para sincronizar',
         SyncStatus.authRequired => 'Sessão expirada — reconecte sua conta',
         SyncStatus.error =>
           'Falha temporária (tentativa #${state.consecutiveFailures})',

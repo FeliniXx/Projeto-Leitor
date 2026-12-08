@@ -12,6 +12,7 @@ enum SyncStatus {
   syncing,
   synced,
   offline,
+  waitingForWifi,
   authRequired,
   error,
 }
@@ -66,12 +67,18 @@ class SyncEngine {
     required String deviceId,
     CloudStorageProvider? Function()? providerResolver,
     Future<bool> Function()? isOnline,
+    Future<bool> Function()? isUnmeteredConnection,
+    bool Function()? isAutoSyncEnabled,
+    bool Function()? isWifiOnlyEnabled,
     SyncBackoffPolicy backoff = const SyncBackoffPolicy(),
     DateTime Function()? now,
   })  : _syncDao = syncDao,
         _deviceId = deviceId,
         _providerResolver = providerResolver ?? (() => null),
         _isOnline = isOnline ?? (() async => true),
+        _isUnmeteredConnection = isUnmeteredConnection ?? (() async => true),
+        _isAutoSyncEnabled = isAutoSyncEnabled ?? (() => true),
+        _isWifiOnlyEnabled = isWifiOnlyEnabled ?? (() => false),
         _backoff = backoff,
         _now = now ?? DateTime.now;
 
@@ -79,6 +86,9 @@ class SyncEngine {
   final String _deviceId;
   final CloudStorageProvider? Function() _providerResolver;
   final Future<bool> Function() _isOnline;
+  final Future<bool> Function() _isUnmeteredConnection;
+  final bool Function() _isAutoSyncEnabled;
+  final bool Function() _isWifiOnlyEnabled;
   final SyncBackoffPolicy _backoff;
   final DateTime Function() _now;
 
@@ -101,8 +111,24 @@ class SyncEngine {
     if (!_controller.isClosed) _controller.add(next);
   }
 
+  /// Clears transient sync status and delta tracking (e.g., on disconnect).
+  void resetToIdle() {
+    _failures = 0;
+    _appliedRemoteDeltas.clear();
+    _emit(const SyncState.idle());
+  }
+
+  /// Runs automatic synchronization only when [isAutoSyncEnabled] allows it,
+  /// honoring [isWifiOnlyEnabled] and [isUnmeteredConnection].
+  Future<SyncState> runAutoSync() async {
+    if (!_isAutoSyncEnabled()) {
+      return _state;
+    }
+    return syncNow(respectWifiPolicy: true);
+  }
+
   /// Runs one complete Push -> Pull -> Merge sync cycle.
-  Future<SyncState> syncNow() async {
+  Future<SyncState> syncNow({bool respectWifiPolicy = false}) async {
     if (_running) return _state;
     final provider = _providerResolver();
     if (provider == null) {
@@ -116,6 +142,21 @@ class SyncEngine {
           providerType: provider.type,
           lastSyncedAtMs: _state.lastSyncedAtMs,
           consecutiveFailures: _failures,
+        ),
+      );
+      return _state;
+    }
+    if (respectWifiPolicy &&
+        _isWifiOnlyEnabled() &&
+        !await _isUnmeteredConnection()) {
+      _emit(
+        SyncState(
+          status: SyncStatus.waitingForWifi,
+          providerType: provider.type,
+          lastSyncedAtMs: _state.lastSyncedAtMs,
+          consecutiveFailures: _failures,
+          lastError:
+              'Aguardando conexão Wi-Fi (economia de dados ativa nas Configurações).',
         ),
       );
       return _state;

@@ -2,6 +2,7 @@
 
     <!-- Network: cloned-voice synthesis + cloud LLM (release builds don't inherit the debug INTERNET permission). -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Background narration: keep CPU awake and run a media-playback foreground service. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -43,6 +44,13 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- OAuth 2.0 PKCE deep link redirect callback (RFC 8252). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.projetoleitor.app" />
+            </intent-filter>
         </activity>
 
         <!-- Keeps TTS/cached-voice narration alive with the screen locked. -->
@@ -74,6 +82,12 @@
         <!-- Android 11+ package visibility: lets SpeechRecognizer bind to the offline recognition service. -->
         <intent>
             <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <!-- Android 11+ package visibility: lets OAuthBrowserPlugin launch HTTPS browsers / Custom Tabs. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
         </intent>
     </queries>
 </manifest>

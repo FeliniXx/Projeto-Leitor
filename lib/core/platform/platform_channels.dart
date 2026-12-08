@@ -11,4 +11,10 @@ abstract final class PlatformChannels {
 
   /// Foreground 100% offline wake-word microphone stream ("Hey, Curador!").
   static const String wakeWord = 'projeto_leitor/wake_word';
+
+  /// Native OAuth 2.0 PKCE browser launcher (Custom Tabs / ASWebAuthenticationSession).
+  static const String oauth = 'projeto_leitor/oauth';
+
+  /// Active network metered / Wi-Fi state (ConnectivityManager / NWPathMonitor).
+  static const String network = 'projeto_leitor/network';
 }

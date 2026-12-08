@@ -5,6 +5,8 @@ import MediaPlayer
 import AppIntents
 import Security
 import Speech
+import AuthenticationServices
+import Network
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -12,6 +14,8 @@ import Speech
   private var focusBridge: FocusStatusBridge?
   private var secureTokenBridge: SecureTokenBridge?
   private var wakeWordBridge: WakeWordBridge?
+  private var oauthBrowserBridge: OAuthBrowserBridge?
+  private var networkStatusBridge: NetworkStatusBridge?
 
   override func application(
     _ application: UIApplication,
@@ -29,6 +33,8 @@ import Speech
       focusBridge = FocusStatusBridge(messenger: messenger)
       secureTokenBridge = SecureTokenBridge(messenger: messenger)
       wakeWordBridge = WakeWordBridge(messenger: messenger)
+      oauthBrowserBridge = OAuthBrowserBridge(messenger: messenger)
+      networkStatusBridge = NetworkStatusBridge(messenger: messenger)
     }
   }
 }
@@ -587,5 +593,115 @@ final class WakeWordBridge: NSObject {
     recognitionTask?.cancel()
     recognitionTask = nil
     speechRecognizer = nil
+  }
+}
+
+// MARK: - OAuth 2.0 PKCE Browser Launcher (channel `projeto_leitor/oauth`)
+
+final class OAuthBrowserBridge: NSObject, ASWebAuthenticationPresentationContextProviding {
+  private let channel: FlutterMethodChannel
+  private var currentSession: ASWebAuthenticationSession?
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "projeto_leitor/oauth", binaryMessenger: messenger)
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      self?.handle(call, result: result)
+    }
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    guard call.method == "authorize" else {
+      result(FlutterMethodNotImplemented)
+      return
+    }
+    let args = call.arguments as? [String: Any] ?? [:]
+    guard let urlString = args["url"] as? String,
+          let url = URL(string: urlString),
+          let callbackScheme = (args["callbackScheme"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+          !callbackScheme.isEmpty else {
+      result(FlutterError(code: "invalid_args", message: "Parâmetros OAuth inválidos.", details: nil))
+      return
+    }
+
+    DispatchQueue.main.async { [weak self] in
+      guard let self else {
+        result(FlutterError(code: "cancelled", message: "Sessão encerrada.", details: nil))
+        return
+      }
+      self.currentSession?.cancel()
+      let session = ASWebAuthenticationSession(
+        url: url,
+        callbackURLScheme: callbackScheme
+      ) { [weak self] callbackURL, error in
+        self?.currentSession = nil
+        if let callbackURL {
+          result(callbackURL.absoluteString)
+          return
+        }
+        if let authError = error as? ASWebAuthenticationSessionError,
+           authError.code == .canceledLogin {
+          result(FlutterError(code: "cancelled", message: "Autenticação cancelada pelo usuário.", details: nil))
+          return
+        }
+        result(
+          FlutterError(
+            code: "oauth_failed",
+            message: error?.localizedDescription ?? "Falha ao concluir autenticação OAuth.",
+            details: nil
+          )
+        )
+      }
+      session.presentationContextProvider = self
+      session.prefersEphemeralWebBrowserSession = false
+      self.currentSession = session
+      if !session.start() {
+        self.currentSession = nil
+        result(FlutterError(code: "launch_failed", message: "Não foi possível iniciar ASWebAuthenticationSession.", details: nil))
+      }
+    }
+  }
+
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    if let keyWindow = scenes.flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) {
+      return keyWindow
+    }
+    if let anyWindow = scenes.flatMap({ $0.windows }).first {
+      return anyWindow
+    }
+    return ASPresentationAnchor()
+  }
+}
+
+// MARK: - Network Metered / Wi-Fi Status (channel `projeto_leitor/network`)
+
+final class NetworkStatusBridge: NSObject {
+  private let channel: FlutterMethodChannel
+  private let monitor = NWPathMonitor()
+  private let queue = DispatchQueue(label: "com.projetoleitor.network.monitor")
+  private var isUnmetered = true
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "projeto_leitor/network", binaryMessenger: messenger)
+    super.init()
+    monitor.pathUpdateHandler = { [weak self] path in
+      let unmetered = (!path.isExpensive && !path.isConstrained) ||
+        path.usesInterfaceType(.wifi) ||
+        path.usesInterfaceType(.wiredEthernet)
+      self?.isUnmetered = unmetered
+    }
+    monitor.start(queue: queue)
+    channel.setMethodCallHandler { [weak self] call, result in
+      if call.method == "isUnmetered" {
+        result(self?.isUnmetered ?? true)
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  deinit {
+    monitor.cancel()
   }
 }

@@ -1,5 +1,6 @@
 package com.projetoleitor.projeto_leitor
 
+import android.content.Intent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 
@@ -8,6 +9,8 @@ class MainActivity : FlutterActivity() {
     private var ttsPlugin: TtsPlaybackPlugin? = null
     private var secureTokenPlugin: SecureTokenPlugin? = null
     private var wakeWordPlugin: WakeWordPlugin? = null
+    private var oauthBrowserPlugin: OAuthBrowserPlugin? = null
+    private var networkStatusPlugin: NetworkStatusPlugin? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -16,6 +19,14 @@ class MainActivity : FlutterActivity() {
         ttsPlugin = TtsPlaybackPlugin(applicationContext, messenger)
         secureTokenPlugin = SecureTokenPlugin(applicationContext, messenger)
         wakeWordPlugin = WakeWordPlugin(this, messenger)
+        oauthBrowserPlugin = OAuthBrowserPlugin(this, messenger)
+        networkStatusPlugin = NetworkStatusPlugin(applicationContext, messenger)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        setIntent(intent)
+        oauthBrowserPlugin?.onNewIntent(intent)
+        super.onNewIntent(intent)
     }
 
     override fun onRequestPermissionsResult(
@@ -32,6 +43,7 @@ class MainActivity : FlutterActivity() {
     override fun onResume() {
         super.onResume()
         wakeWordPlugin?.onHostResumed()
+        oauthBrowserPlugin?.onHostResumed()
     }
 
     override fun onPause() {
@@ -47,6 +59,10 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         wakeWordPlugin?.dispose()
         wakeWordPlugin = null
+        oauthBrowserPlugin?.dispose()
+        oauthBrowserPlugin = null
+        networkStatusPlugin?.dispose()
+        networkStatusPlugin = null
         super.onDestroy()
     }
 }
