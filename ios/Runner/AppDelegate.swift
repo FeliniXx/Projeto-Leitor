@@ -4,12 +4,14 @@ import AVFoundation
 import MediaPlayer
 import AppIntents
 import Security
+import Speech
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private var ttsBridge: TtsPlaybackBridge?
   private var focusBridge: FocusStatusBridge?
   private var secureTokenBridge: SecureTokenBridge?
+  private var wakeWordBridge: WakeWordBridge?
 
   override func application(
     _ application: UIApplication,
@@ -26,6 +28,7 @@ import Security
       ttsBridge = TtsPlaybackBridge(messenger: messenger)
       focusBridge = FocusStatusBridge(messenger: messenger)
       secureTokenBridge = SecureTokenBridge(messenger: messenger)
+      wakeWordBridge = WakeWordBridge(messenger: messenger)
     }
   }
 }
@@ -314,5 +317,275 @@ final class SecureTokenBridge: NSObject {
       kSecAttrAccount as String: key,
     ]
     SecItemDelete(query as CFDictionary)
+  }
+}
+
+// MARK: - Foreground Offline Wake Word (channel `projeto_leitor/wake_word`)
+
+/// On-device `SFSpeechRecognizer` mirror of Android's `WakeWordPlugin` for
+/// `"Hey, Curador!"`. Only captures audio in foreground and releases the
+/// microphone immediately on stop or background transitions.
+final class WakeWordBridge: NSObject {
+  private let channel: FlutterMethodChannel
+  private let audioEngine = AVAudioEngine()
+  private var speechRecognizer: SFSpeechRecognizer?
+  private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
+  private var recognitionTask: SFSpeechRecognitionTask?
+  private var partialFlushWorkItem: DispatchWorkItem?
+  private var latestTranscript: String = ""
+  private var activeLanguage: String = "pt-BR"
+  private var isCapturing = false
+  private var isBackgrounded = false
+  private var awaitingPermissionPrompt = false
+
+  init(messenger: FlutterBinaryMessenger) {
+    channel = FlutterMethodChannel(name: "projeto_leitor/wake_word", binaryMessenger: messenger)
+    super.init()
+    channel.setMethodCallHandler { [weak self] call, result in
+      self?.handle(call, result: result)
+    }
+    let center = NotificationCenter.default
+    center.addObserver(
+      self,
+      selector: #selector(handleResignActive),
+      name: UIApplication.willResignActiveNotification,
+      object: nil
+    )
+    center.addObserver(
+      self,
+      selector: #selector(handleEnterBackground),
+      name: UIApplication.didEnterBackgroundNotification,
+      object: nil
+    )
+    center.addObserver(
+      self,
+      selector: #selector(handleBecomeActive),
+      name: UIApplication.didBecomeActiveNotification,
+      object: nil
+    )
+  }
+
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+    stopInternal()
+  }
+
+  @objc private func handleResignActive() {
+    guard !awaitingPermissionPrompt else { return }
+    let wasCapturing = isCapturing
+    stopInternal()
+    if wasCapturing {
+      channel.invokeMethod("onCaptureStopped", arguments: ["reason": "background"])
+    }
+  }
+
+  @objc private func handleEnterBackground() {
+    isBackgrounded = true
+    guard !awaitingPermissionPrompt else { return }
+    let wasCapturing = isCapturing
+    stopInternal()
+    if wasCapturing {
+      channel.invokeMethod("onCaptureStopped", arguments: ["reason": "background"])
+    }
+  }
+
+  @objc private func handleBecomeActive() {
+    isBackgrounded = false
+  }
+
+  private func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    let args = call.arguments as? [String: Any] ?? [:]
+    switch call.method {
+    case "startWakeWordCapture":
+      let requestPermission = (args["requestPermission"] as? Bool) ?? true
+      if let lang = (args["language"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+         !lang.isEmpty {
+        activeLanguage = lang
+      }
+      startCapture(requestPermission: requestPermission, result: result)
+
+    case "stopWakeWordCapture":
+      awaitingPermissionPrompt = false
+      stopInternal()
+      result(nil)
+
+    case "openAppSettings":
+      if let url = URL(string: UIApplication.openSettingsURLString) {
+        DispatchQueue.main.async {
+          UIApplication.shared.open(url)
+        }
+        result(true)
+      } else {
+        result(false)
+      }
+
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func startCapture(requestPermission: Bool, result: @escaping FlutterResult) {
+    DispatchQueue.main.async { [weak self] in
+      guard let self else {
+        result(false)
+        return
+      }
+      if self.isBackgrounded {
+        result(false)
+        return
+      }
+
+      let speechStatus = SFSpeechRecognizer.authorizationStatus()
+      let micStatus = AVAudioSession.sharedInstance().recordPermission
+
+      if speechStatus == .denied || speechStatus == .restricted || micStatus == .denied {
+        result(FlutterError(code: "permission_denied", message: "Permissão de microfone ou fala negada.", details: nil))
+        return
+      }
+
+      if (speechStatus == .notDetermined || micStatus == .undetermined) && !requestPermission {
+        result(FlutterError(code: "permission_denied", message: "Permissão de microfone ainda não concedida.", details: nil))
+        return
+      }
+
+      if speechStatus == .notDetermined || micStatus == .undetermined {
+        self.awaitingPermissionPrompt = true
+        self.requestPermissions { [weak self] granted in
+          guard let self else {
+            result(false)
+            return
+          }
+          self.awaitingPermissionPrompt = false
+          if !granted {
+            self.stopInternal()
+            result(FlutterError(code: "permission_denied", message: "Permissão de microfone negada pelo usuário.", details: nil))
+            return
+          }
+          if self.isBackgrounded {
+            result(false)
+            return
+          }
+          result(self.beginRecognitionSession())
+        }
+        return
+      }
+
+      result(self.beginRecognitionSession())
+    }
+  }
+
+  private func requestPermissions(completion: @escaping (Bool) -> Void) {
+    SFSpeechRecognizer.requestAuthorization { speechAuth in
+      guard speechAuth == .authorized else {
+        DispatchQueue.main.async { completion(false) }
+        return
+      }
+      AVAudioSession.sharedInstance().requestRecordPermission { micGranted in
+        DispatchQueue.main.async { completion(micGranted) }
+      }
+    }
+  }
+
+  private func beginRecognitionSession() -> Bool {
+    stopInternal()
+
+    let recognizer = SFSpeechRecognizer(locale: Locale(identifier: activeLanguage))
+      ?? SFSpeechRecognizer(locale: Locale(identifier: "pt-BR"))
+    guard let recognizer, recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+      return false
+    }
+    speechRecognizer = recognizer
+
+    do {
+      let session = AVAudioSession.sharedInstance()
+      try session.setCategory(.playAndRecord, mode: .measurement, options: [.duckOthers, .defaultToSpeaker])
+      try session.setActive(true, options: .notifyOthersOnDeactivation)
+    } catch {
+      return false
+    }
+
+    let request = SFSpeechAudioBufferRecognitionRequest()
+    request.requiresOnDeviceRecognition = true
+    request.shouldReportPartialResults = true
+    recognitionRequest = request
+
+    let inputNode = audioEngine.inputNode
+    let format = inputNode.outputFormat(forBus: 0)
+    inputNode.removeTap(onBus: 0)
+    inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+      self?.recognitionRequest?.append(buffer)
+    }
+
+    audioEngine.prepare()
+    do {
+      try audioEngine.start()
+    } catch {
+      stopInternal()
+      return false
+    }
+
+    isCapturing = true
+    recognitionTask = recognizer.recognitionTask(with: request) { [weak self] speechResult, error in
+      guard let self else { return }
+      DispatchQueue.main.async {
+        if let speechResult {
+          let text = speechResult.bestTranscription.formattedString.trimmingCharacters(in: .whitespacesAndNewlines)
+          if !text.isEmpty {
+            self.latestTranscript = text
+            if speechResult.isFinal {
+              self.flushLatestTranscript()
+            } else {
+              self.schedulePartialFlush()
+            }
+          }
+          if speechResult.isFinal && self.isCapturing && !self.isBackgrounded {
+            _ = self.beginRecognitionSession()
+          }
+        }
+        if error != nil && self.isCapturing && !self.isBackgrounded {
+          self.stopInternal()
+          self.channel.invokeMethod("onCaptureStopped", arguments: ["reason": "unavailable"])
+        }
+      }
+    }
+    return true
+  }
+
+  private func schedulePartialFlush() {
+    partialFlushWorkItem?.cancel()
+    let item = DispatchWorkItem { [weak self] in
+      self?.flushLatestTranscript()
+    }
+    partialFlushWorkItem = item
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.75, execute: item)
+  }
+
+  private func flushLatestTranscript() {
+    partialFlushWorkItem?.cancel()
+    partialFlushWorkItem = nil
+    guard isCapturing else { return }
+    let text = latestTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !text.isEmpty else { return }
+    latestTranscript = ""
+    channel.invokeMethod("onTranscript", arguments: text)
+  }
+
+  private func stopInternal() {
+    isCapturing = false
+    partialFlushWorkItem?.cancel()
+    partialFlushWorkItem = nil
+    latestTranscript = ""
+
+    if audioEngine.isRunning {
+      audioEngine.stop()
+    }
+    audioEngine.inputNode.removeTap(onBus: 0)
+
+    recognitionRequest?.endAudio()
+    recognitionRequest = nil
+
+    recognitionTask?.cancel()
+    recognitionTask = nil
+    speechRecognizer = nil
   }
 }

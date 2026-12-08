@@ -76,12 +76,15 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
     final engine = _observedEngine;
     if (engine == null) return;
     if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
+      unawaited(engine.stopListening());
+    } else if (state == AppLifecycleState.inactive &&
+        engine.isMicrophoneActive) {
       unawaited(engine.stopListening());
     } else if (state == AppLifecycleState.resumed &&
         ref.read(appSettingsProvider).enableWakeWord) {
-      unawaited(engine.startListening());
+      unawaited(engine.startListening(requestPermission: false));
     }
   }
 

@@ -110,9 +110,13 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       _lineIndexCache.clear();
     }
     return _lineIndexCache.putIfAbsent(pageNumber, () async {
-      final page = document.pages[pageNumber - 1];
-      final pageText = await page.loadText();
-      return PdfrxTextLineAdapter.buildIndex(pageText);
+      try {
+        final page = document.pages[pageNumber - 1];
+        final pageText = await page.loadStructuredText(ensureLoaded: true);
+        return PdfrxTextLineAdapter.buildIndex(pageText);
+      } catch (_) {
+        return TextLineIndex(fragments: const []);
+      }
     });
   }
 

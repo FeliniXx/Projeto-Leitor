@@ -46,7 +46,15 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     final loaded = await ref.read(appSettingsStoreProvider).load();
     if (!ref.mounted) return;
     state = loaded;
-    await _syncWakeWordEngine(loaded.enableWakeWord);
+    if (loaded.enableWakeWord) {
+      await _syncWakeWordEngine(true, requestPermission: false);
+      if (!ref.mounted) return;
+      if (ref.read(wakeWordEngineProvider).state ==
+          WakeWordState.permissionDenied) {
+        state = state.copyWith(enableWakeWord: false);
+        await ref.read(appSettingsStoreProvider).save(state);
+      }
+    }
   }
 
   Future<void> updateSettings(AppSettings next) async {
@@ -55,7 +63,17 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
     await ref.read(appSettingsStoreProvider).save(next);
     if (!ref.mounted) return;
     if (prevWake != next.enableWakeWord) {
-      await _syncWakeWordEngine(next.enableWakeWord);
+      await _syncWakeWordEngine(
+        next.enableWakeWord,
+        requestPermission: next.enableWakeWord,
+      );
+      if (!ref.mounted) return;
+      if (next.enableWakeWord &&
+          ref.read(wakeWordEngineProvider).state ==
+              WakeWordState.permissionDenied) {
+        state = state.copyWith(enableWakeWord: false);
+        await ref.read(appSettingsStoreProvider).save(state);
+      }
     }
   }
 
@@ -65,7 +83,13 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setWakeWordEnabled(bool enabled) async {
     state = state.copyWith(enableWakeWord: enabled);
     // Stop microphone immediately when disabled before writing disk preferences.
-    await _syncWakeWordEngine(enabled);
+    await _syncWakeWordEngine(enabled, requestPermission: enabled);
+    if (!ref.mounted) return;
+    if (enabled &&
+        ref.read(wakeWordEngineProvider).state ==
+            WakeWordState.permissionDenied) {
+      state = state.copyWith(enableWakeWord: false);
+    }
     await ref.read(appSettingsStoreProvider).save(state);
   }
 
@@ -87,11 +111,16 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setAutoSyncOnWifiOnly(bool enabled) =>
       updateSettings(state.copyWith(autoSyncOnWifiOnly: enabled));
 
-  Future<void> _syncWakeWordEngine(bool enabled) async {
+  Future<void> _syncWakeWordEngine(
+    bool enabled, {
+    bool requestPermission = true,
+  }) async {
     final engine = ref.read(wakeWordEngineProvider);
     if (enabled) {
-      await engine.startListening();
-    } else {
+      await engine.startListening(requestPermission: requestPermission);
+    } else if (engine.isMicrophoneActive ||
+        engine.state == WakeWordState.listening ||
+        engine.state == WakeWordState.detected) {
       await engine.stopListening();
     }
   }

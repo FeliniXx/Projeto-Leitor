@@ -126,7 +126,7 @@ class TtsPlaybackPlugin(
     }
 
     private fun speak(id: Int, text: String, rate: Float, language: String?) {
-        val run = {
+        val run: () -> Unit = {
             val engine = tts!!
             engine.setSpeechRate(rate)
             val targetLocale = if (!language.isNullOrBlank()) {

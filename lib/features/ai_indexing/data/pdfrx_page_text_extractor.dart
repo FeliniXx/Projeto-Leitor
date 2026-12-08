@@ -24,7 +24,7 @@ class PdfrxPageTextExtractor implements PdfPageTextExtractor {
         pages.add(
           PageTextEntry(
             pageNumber: page.pageNumber,
-            text: pageText.fullText,
+            text: pageText?.fullText ?? '',
             chapterTitle: currentChapter,
           ),
         );

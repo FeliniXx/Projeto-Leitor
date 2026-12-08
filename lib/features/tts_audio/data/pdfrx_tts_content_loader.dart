@@ -16,22 +16,32 @@ class PdfrxTtsContentLoader {
   Future<TtsPageContent?> load(int pageNumber) async {
     if (pageNumber < 1 || pageNumber > document.pages.length) return null;
     final page = document.pages[pageNumber - 1];
-    final pageText = await page.loadText();
+    final pageText = await page.loadStructuredText(ensureLoaded: true);
     final segments = const TtsSegmenter().split(pageText.fullText);
 
     return TtsPageContent(
       pageNumber: pageNumber,
       segments: segments,
       highlightRectsFor: (segment) {
+        if (pageText.fragments.isEmpty ||
+            segment.start < 0 ||
+            segment.end <= segment.start ||
+            segment.end > pageText.fullText.length) {
+          return const <Rect>[];
+        }
         try {
-          final range = PdfTextRangeWithFragments.fromTextRange(
-            pageText,
-            segment.start,
-            segment.end,
+          final range = PdfPageTextRange(
+            pageText: pageText,
+            start: segment.start,
+            end: segment.end,
           );
-          if (range == null) return const <Rect>[];
+          if (range.firstFragmentIndex < 0 ||
+              range.lastFragmentIndex < range.firstFragmentIndex) {
+            return const <Rect>[];
+          }
           final raw = range
-              .enumerateRectsForRange()
+              .enumerateFragmentBoundingRects()
+              .map((fb) => fb.bounds)
               .map((r) => TextRect(r.left, r.top, r.right, r.bottom))
               .toList();
           return mergeRectsIntoLines(raw)

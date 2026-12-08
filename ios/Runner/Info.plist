@@ -28,6 +28,10 @@
 	<array>
 		<string>audio</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Usado apenas em primeiro plano e 100% offline quando você ativa "Hey, Curador!" nas Configurações.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Reconhecimento de fala no dispositivo (offline) para comandos de voz "Hey, Curador!".</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

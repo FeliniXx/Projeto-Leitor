@@ -14,6 +14,10 @@
          user must ALSO grant "Do Not Disturb access" to the app in system settings. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
+    <!-- Foreground offline wake-word ("Hey, Curador!"): requested at runtime ONLY
+         when the user explicitly enables voice listening in Settings. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application
         android:label="projeto_leitor"
         android:name="${applicationName}"
@@ -66,6 +70,10 @@
         <!-- Android 11+ package visibility: lets TextToSpeech bind to the installed TTS engine. -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+        <!-- Android 11+ package visibility: lets SpeechRecognizer bind to the offline recognition service. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
         </intent>
     </queries>
 </manifest>

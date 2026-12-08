@@ -17,7 +17,7 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 
 ---
 
-## Status Atual — Níveis 0A a 9 (Concluídos)
+## Status Atual — Níveis 0A a 10 (Concluídos)
 
 - **Nível 0A & 0B (Fundação Offline-First):**
   - Drift (SQLite) + triggers **FTS5** (`document_chunks_fts`) + fila `sync_queue_entries` com compactação por `(entity_type, entity_id)`.
@@ -66,12 +66,19 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
   - Ambiente espacial da Home (`LibraryHomeView`, `BookshelfScreen`): **Mesa de Leitura** em primeiro plano (`ReadingDeskView`) exibindo exclusivamente livros `in_progress` prontos para retomada em 1 toque, e prateleiras navegáveis ao fundo filtráveis via botão superior direito (`LibraryFilterSheet`) por tema/prateleira, autor, assunto/tag, palavra-chave, série/volume, Favoritos, Para Ler, status, data e ordenação.
   - Escuta 100% offline em primeiro plano desacoplada atrás de `WakeWordEngine` (`OfflineKeywordWakeWordEngine`, canal `projeto_leitor/wake_word`) para `"Hey, Curador!"` com saudação padronizada *"Olá, como posso ajudar?"*, painel `CuratorAssistantSheet` (botão dedicado ou voz) e roteador `CuratorVoiceRouter` equivalente ao filtro manual.
   - Menu de Configurações persistido localmente (`SettingsScreen`, `AppSettings`, `FileAppSettingsStore`, `appSettingsProvider`) com toggles de animação de entrada, escuta `"Hey, Curador!"` (desligando o microfone imediatamente ao desativar), saudação falada do Curador, modo somente S Pen, limites e limpeza manual de cache LRU (`CacheEvictionService`) e preferências de sincronização em nuvem.
+- **Nível 10 (Compatibilidade `pdfrx`, Build Android Instalável & Voz Nativa Offline):**
+  - Atualização do `pdfrx` (`>=2.6.6 <2.7.0` / `pdfium_flutter 0.3.1`) compatível com Flutter 3.50 (`material_ui`) e migração dos adaptadores (`PdfrxPageTextExtractor`, `PdfrxTtsContentLoader` e `BookReaderScreen._lineIndexForPage` com `loadStructuredText(ensureLoaded: true)`).
+  - Bridge nativa offline Android (`WakeWordPlugin.kt`, `MainActivity.kt`, `AndroidManifest.xml`) no canal `projeto_leitor/wake_word` usando `SpeechRecognizer.createOnDeviceSpeechRecognizer` (Android 12+) com fallback `EXTRA_PREFER_OFFLINE = true`, permissão `RECORD_AUDIO` solicitada estritamente sob demanda ao ativar `"Hey, Curador!"`, atalho `openAppSettings` e corte imediato (`cancel()`/`destroy()`) ao desativar ou ir para background.
+  - Espelho iOS (`WakeWordBridge` em `AppDelegate.swift` + `Info.plist`) com `SFSpeechRecognizer` (`requiresOnDeviceRecognition = true`), autorização sob demanda e encerramento imediato em `willResignActiveNotification` / `didEnterBackgroundNotification`.
+  - Tratamento explícito de `WakeWordState.permissionDenied` (`settings_providers.dart`, `SettingsScreen`, `LibraryHomeView`) revertendo o toggle sem loop de prompt e preservando diálogos ativos de permissão do SO.
+  - Ajuste de memória do Gradle (`android/gradle.properties`, heap 2 GB) e geração validada de `app-debug.apk` com `libpdfium.so` e `libsqlite3.so` empacotados (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
 
 ---
 
-## Próximos Passos
+## Reta Final para Uso em Dispositivo (Níveis 11 a 12 — Planejado)
 
-Todos os **Níveis 0A a 9** do roadmap técnico estão implementados e verificados com testes automatizados e CI.
+- **Nível 11 — Sincronização Real Google Drive (`AppData`) com OAuth2 PKCE + Deep Link:** lançador OAuth2 PKCE nativo (`OAuthBrowserPlugin.kt` / `ASWebAuthenticationSession` com callback `com.projetoleitor.app:/oauth2redirect`), conexão real de `GoogleDriveProvider` via `--dart-define` (`GOOGLE_DRIVE_CLIENT_ID`), fluxo **Conectar / Desconectar** na `CloudSyncScreen` respeitando `autoSyncEnabled` / `autoSyncOnWifiOnly` e guia `docs/CONFIGURACAO_GOOGLE_DRIVE_OAUTH.md`.
+- **Nível 12 — Identidade Visual, APK Release Assinado & Validação em Hardware Real:** nome definitivo (**Leitor Inteligente**), ícone adaptativo Android + `AppIcon` iOS, *splash screen* nativa (`#F3ECE1`), configuração de assinatura de release via `android/key.properties` + ProGuard/R8, geração de `flutter build apk --release` e roteiro `docs/CHECKLIST_TESTE_DISPOSITIVO.md`.
 
 ---
 

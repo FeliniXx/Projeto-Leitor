@@ -112,14 +112,34 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   subtitle: Text(
                     micActive && currentWakeState == WakeWordState.listening
                         ? 'Microfone ativo em primeiro plano (100% offline).'
-                        : settings.enableWakeWord &&
-                                currentWakeState == WakeWordState.unavailable
-                            ? 'Escuta ativada (motor nativo indisponível neste dispositivo).'
-                            : 'Microfone desligado — nenhuma escuta contínua ativa.',
+                        : currentWakeState == WakeWordState.permissionDenied
+                            ? 'Permissão de microfone negada. Ative o microfone nas configurações do sistema para usar "$kCuratorWakePhrase".'
+                            : settings.enableWakeWord &&
+                                    currentWakeState == WakeWordState.unavailable
+                                ? 'Escuta ativada (motor nativo indisponível neste dispositivo).'
+                                : 'Microfone desligado — nenhuma escuta contínua ativa.',
                   ),
                   value: settings.enableWakeWord,
                   onChanged: (v) => unawaited(notifier.setWakeWordEnabled(v)),
                 ),
+                if (currentWakeState == WakeWordState.permissionDenied)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                      child: TextButton.icon(
+                        key: const ValueKey('btn-open-mic-settings'),
+                        icon: const Icon(Icons.settings_outlined, size: 18),
+                        label: const Text('Abrir permissões do app'),
+                        onPressed: () {
+                          final source = ref.read(speechFrameSourceProvider);
+                          if (source is PermissionAwareSpeechFrameSource) {
+                            unawaited(source.openAppSettings());
+                          }
+                        },
+                      ),
+                    ),
+                  ),
                 const Divider(height: 1),
                 SwitchListTile(
                   key: const ValueKey('toggle-curator-voice'),

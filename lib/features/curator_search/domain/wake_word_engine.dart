@@ -16,6 +16,20 @@ enum WakeWordState {
   listening,
   detected,
   unavailable,
+  permissionDenied,
+}
+
+/// Thrown by a [PermissionAwareSpeechFrameSource] when microphone or speech
+/// recognition permission is denied by the user or OS policy.
+class WakeWordPermissionDeniedException implements Exception {
+  const WakeWordPermissionDeniedException([this.message]);
+
+  final String? message;
+
+  @override
+  String toString() => message == null
+      ? 'WakeWordPermissionDeniedException'
+      : 'WakeWordPermissionDeniedException($message)';
 }
 
 /// Event emitted when the wake phrase is recognized locally.
@@ -44,10 +58,22 @@ abstract class OfflineSpeechFrameSource {
   Future<void> stopCapture();
 }
 
+/// Extended speech frame source capable of on-demand runtime permission prompts,
+/// native lifecycle stop notifications, and deep-linking to app settings.
+abstract class PermissionAwareSpeechFrameSource
+    implements OfflineSpeechFrameSource {
+  Future<bool> startCaptureWithOptions({bool requestPermission = true});
+
+  Stream<String> get captureStoppedReasons;
+
+  Future<bool> openAppSettings();
+}
+
 /// Safe default native bridge that starts/stops microphone capture via
 /// [PlatformChannels.wakeWord] and gracefully reports unavailable when no
 /// native offline recognizer plugin is bound on the current target.
-class MethodChannelSpeechFrameSource implements OfflineSpeechFrameSource {
+class MethodChannelSpeechFrameSource
+    implements PermissionAwareSpeechFrameSource {
   MethodChannelSpeechFrameSource({MethodChannel? channel})
       : _channel = channel ?? const MethodChannel(PlatformChannels.wakeWord) {
     _channel.setMethodCallHandler(_handleNativeCall);
@@ -56,27 +82,53 @@ class MethodChannelSpeechFrameSource implements OfflineSpeechFrameSource {
   final MethodChannel _channel;
   final StreamController<String> _controller =
       StreamController<String>.broadcast();
+  final StreamController<String> _stoppedReasonController =
+      StreamController<String>.broadcast();
 
   @override
   Stream<String> get transcripts => _controller.stream;
+
+  @override
+  Stream<String> get captureStoppedReasons => _stoppedReasonController.stream;
 
   Future<dynamic> _handleNativeCall(MethodCall call) async {
     if (call.method == 'onTranscript' && call.arguments is String) {
       if (!_controller.isClosed) {
         _controller.add(call.arguments as String);
       }
+    } else if (call.method == 'onCaptureStopped') {
+      final args = call.arguments;
+      String? reason;
+      if (args is String) {
+        reason = args;
+      } else if (args is Map) {
+        reason = args['reason'] as String?;
+      }
+      if (!_stoppedReasonController.isClosed) {
+        _stoppedReasonController.add(reason ?? 'stopped');
+      }
     }
     return null;
   }
 
   @override
-  Future<bool> startCapture() async {
+  Future<bool> startCapture() => startCaptureWithOptions(requestPermission: true);
+
+  @override
+  Future<bool> startCaptureWithOptions({bool requestPermission = true}) async {
     try {
-      final started = await _channel.invokeMethod<bool>('startWakeWordCapture');
+      final started = await _channel.invokeMethod<bool>(
+        'startWakeWordCapture',
+        <String, Object?>{'requestPermission': requestPermission},
+      );
       return started ?? false;
     } on MissingPluginException {
       return false;
-    } on PlatformException {
+    } on PlatformException catch (e) {
+      if (e.code == 'permission_denied' ||
+          e.code == 'permission_permanently_denied') {
+        throw WakeWordPermissionDeniedException(e.message);
+      }
       return false;
     }
   }
@@ -92,9 +144,22 @@ class MethodChannelSpeechFrameSource implements OfflineSpeechFrameSource {
     }
   }
 
+  @override
+  Future<bool> openAppSettings() async {
+    try {
+      final opened = await _channel.invokeMethod<bool>('openAppSettings');
+      return opened ?? false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   Future<void> dispose() async {
     _channel.setMethodCallHandler(null);
     await _controller.close();
+    await _stoppedReasonController.close();
   }
 }
 
@@ -108,7 +173,7 @@ abstract class WakeWordEngine {
 
   Stream<WakeWordDetection> get detections;
 
-  Future<void> startListening();
+  Future<void> startListening({bool requestPermission = true});
 
   Future<void> stopListening();
 
@@ -124,11 +189,18 @@ class OfflineKeywordWakeWordEngine implements WakeWordEngine {
   OfflineKeywordWakeWordEngine({
     required OfflineSpeechFrameSource source,
     DateTime Function()? clock,
+    Duration detectionCooldown = const Duration(milliseconds: 1200),
   })  : _source = source,
-        _clock = clock ?? DateTime.now;
+        _clock = clock ?? DateTime.now,
+        _detectionCooldown = detectionCooldown {
+    if (source case final PermissionAwareSpeechFrameSource awareSource) {
+      _stoppedSub = awareSource.captureStoppedReasons.listen(_onCaptureStopped);
+    }
+  }
 
   final OfflineSpeechFrameSource _source;
   final DateTime Function() _clock;
+  final Duration _detectionCooldown;
 
   final StreamController<WakeWordState> _stateController =
       StreamController<WakeWordState>.broadcast();
@@ -136,9 +208,12 @@ class OfflineKeywordWakeWordEngine implements WakeWordEngine {
       StreamController<WakeWordDetection>.broadcast();
 
   StreamSubscription<String>? _sub;
+  StreamSubscription<String>? _stoppedSub;
   WakeWordState _state = WakeWordState.stopped;
   bool _microphoneActive = false;
   bool _disposed = false;
+  int _startGeneration = 0;
+  DateTime? _lastDetectedAt;
 
   static final RegExp _wakePhraseRegex = RegExp(
     r'\b(?:hey|ei|oi|ok)\s*,?\s*curador\b[!,.\s]*(.*)$',
@@ -165,17 +240,58 @@ class OfflineKeywordWakeWordEngine implements WakeWordEngine {
     }
   }
 
+  void _onCaptureStopped(String reason) {
+    if (_disposed) return;
+    _startGeneration++;
+    _microphoneActive = false;
+    final previousSub = _sub;
+    _sub = null;
+    if (previousSub != null) {
+      unawaited(previousSub.cancel());
+    }
+    switch (reason) {
+      case 'permission_denied':
+        _emitState(WakeWordState.permissionDenied);
+      case 'unavailable':
+        _emitState(WakeWordState.unavailable);
+      default:
+        _emitState(WakeWordState.stopped);
+    }
+  }
+
   @override
-  Future<void> startListening() async {
+  Future<void> startListening({bool requestPermission = true}) async {
     if (_disposed || _microphoneActive) return;
 
+    final generation = ++_startGeneration;
     await _sub?.cancel();
+    if (_disposed || generation != _startGeneration) return;
     _sub = _source.transcripts.listen(_onTranscript);
 
-    final started = await _source.startCapture();
-    if (_disposed) {
+    final bool started;
+    try {
+      if (_source case final PermissionAwareSpeechFrameSource awareSource) {
+        started = await awareSource.startCaptureWithOptions(
+          requestPermission: requestPermission,
+        );
+      } else {
+        started = await _source.startCapture();
+      }
+    } on WakeWordPermissionDeniedException {
+      if (_disposed || generation != _startGeneration) return;
       await _sub?.cancel();
       _sub = null;
+      _microphoneActive = false;
+      _emitState(WakeWordState.permissionDenied);
+      return;
+    }
+
+    if (_disposed || generation != _startGeneration) {
+      await _sub?.cancel();
+      _sub = null;
+      if (started) {
+        await _source.stopCapture();
+      }
       return;
     }
 
@@ -197,6 +313,13 @@ class OfflineKeywordWakeWordEngine implements WakeWordEngine {
     final match = _wakePhraseRegex.firstMatch(clean);
     if (match == null) return;
 
+    final now = _clock();
+    if (_lastDetectedAt != null &&
+        now.difference(_lastDetectedAt!) < _detectionCooldown) {
+      return;
+    }
+    _lastDetectedAt = now;
+
     final rawCleanOriginal = rawTranscript.trim();
     final originalMatch = RegExp(
       r'(?:hey|ei|oi|ok)\s*,?\s*curador[!,.\s]*(.*)$',
@@ -211,7 +334,7 @@ class OfflineKeywordWakeWordEngine implements WakeWordEngine {
           transcript: rawCleanOriginal,
           greeting: kCuratorGreeting,
           trailingCommand: trailing,
-          detectedAt: _clock(),
+          detectedAt: now,
         ),
       );
     }
@@ -224,6 +347,7 @@ class OfflineKeywordWakeWordEngine implements WakeWordEngine {
   Future<void> stopListening() async {
     // Release microphone and invoke native capture shutdown synchronously
     // before awaiting stream teardown so no listener stays active.
+    _startGeneration++;
     _microphoneActive = false;
     final previousSub = _sub;
     _sub = null;
@@ -239,7 +363,10 @@ class OfflineKeywordWakeWordEngine implements WakeWordEngine {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _startGeneration++;
     _microphoneActive = false;
+    await _stoppedSub?.cancel();
+    _stoppedSub = null;
     await _sub?.cancel();
     _sub = null;
     await _source.stopCapture();
