@@ -26,6 +26,16 @@ Roteiro prático para assinar o **APK de produção**, instalar em dispositivos 
    # Build com Google Drive OAuth habilitado:
    flutter build apk --release `
      --dart-define=GOOGLE_DRIVE_CLIENT_ID=SEU_CLIENT_ID.apps.googleusercontent.com
+
+   # Distribuição enxuta (recomendado): um APK por arquitetura.
+   # O APK universal inclui 3 ABIs + modelos do ML Kit (~107 MB); o arm64-v8a fica bem menor.
+   flutter build apk --release --split-per-abi
+
+   # Play Store (entrega apenas a ABI do aparelho):
+   flutter build appbundle --release
+
+   # Opcional: chave Gemini para refinar tags/prateleiras na nuvem (sem ela, tudo segue 100% offline):
+   #   --dart-define=GEMINI_API_KEY=SUA_CHAVE
    ```
    *(Se `android/key.properties` ainda não existir, `android/app/build.gradle.kts` usa assinatura debug temporária apenas para validação local do R8.)*
 
@@ -89,3 +99,20 @@ Ou copie `build/app/outputs/flutter-apk/app-release.apk` diretamente para o apar
 - [ ] Com **"Sincronizar apenas via Wi-Fi"** ligado e o aparelho em 4G/5G, o status exibe *"Aguardando Wi-Fi"* sem consumir dados móveis (mantendo botão manual opcional).
 - [ ] Configurações de limite LRU e botões **Aplicar política LRU agora** / **Limpar cache de áudio TTS** funcionam sem apagar livros abertos no leitor.
 - [ ] **Teste em Modo Avião:** fechar o app completamente, ativar Modo Avião e reabrir — estante, leitura, PDF, S Pen, busca local e Curador continuam 100% funcionais.
+
+### 3.9 OCR Offline, Fila de IA e PDFs na Nuvem
+- [ ] Importar um **PDF escaneado** (somente imagens): a indexação conclui sem travar; o livro fica com status `needs_ocr` até rodar o OCR.
+- [ ] Menu do livro → **Executar OCR / Reindexar texto** extrai o texto localmente (sem internet) e a busca semântica passa a encontrar trechos desse livro.
+- [ ] Em página escaneada, a **S Pen** sobre uma linha ativa o Marca-Texto Magnético e o **TTS** lê e destaca a frase atual.
+- [ ] Configurações → **IA & OCR On-Device** mostra a quantidade de itens pendentes; com `GEMINI_API_KEY` o botão **Processar fila IA agora** esvazia a fila e sem a chave informa o modo 100% offline.
+- [ ] Menu do livro → **Enviar PDF para a nuvem** / **Baixar PDF da nuvem** respeita *Somente Wi-Fi* e rejeita arquivo corrompido (SHA-256).
+- [ ] Dois aparelhos na mesma conta Google Drive mantêm progresso, marcadores e anotações sincronizados (cada aparelho com `device_id` próprio).
+
+---
+
+## 4. Manutenção do Projeto (Windows + OneDrive)
+
+- **Build travando em `mergeReleaseResources` (`AccessDeniedException`)**: o OneDrive bloqueia `build/`. Pare o Gradle (`cd android; .\gradlew.bat --stop`), apague `build\app` com `cmd /c "rmdir /s /q build\app"` e rode o build novamente. O ideal é manter o projeto fora de pastas sincronizadas.
+- **`git`: `fatal: mmap failed: Invalid argument`**: objetos antigos de `.git/objects` ficam como placeholders na nuvem. Prefira *"Manter sempre neste dispositivo"* na pasta `.git` e faça o *stage* de caminhos explícitos (`git update-index --add <arquivos>`); nunca adicione `build/`, `*.apk`, `*.jks` ou `android/key.properties`.
+- **Testes**: antes de `flutter test`, remova `build\unit_test_assets` para evitar bloqueios de arquivo do OneDrive.
+- **Memória**: pare o daemon Gradle após cada build (`.\gradlew.bat --stop`) em máquinas com pouca RAM.

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Visual color profiles for the book-like reader and warm bookshelf surfaces.
 enum ReadingColorProfile {

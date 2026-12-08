@@ -2,7 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../lib/features/annotations/domain/ink_stroke.dart';
+import 'package:projeto_leitor/features/annotations/domain/ink_stroke.dart';
 
 void main() {
   group('InkStroke', () {

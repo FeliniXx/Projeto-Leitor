@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/di/core_providers.dart';
@@ -189,16 +189,22 @@ class _CuratorCustomizationScreenState
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: 8),
-          for (final tone in CuratorVoiceTone.values)
-            RadioListTile<CuratorVoiceTone>(
-              value: tone,
-              groupValue: _voiceTone,
-              title: Text(tone.label),
-              subtitle: Text(tone.description),
-              onChanged: (v) {
-                if (v != null) setState(() => _voiceTone = v);
-              },
+          RadioGroup<CuratorVoiceTone>(
+            groupValue: _voiceTone,
+            onChanged: (v) {
+              if (v != null) setState(() => _voiceTone = v);
+            },
+            child: Column(
+              children: [
+                for (final tone in CuratorVoiceTone.values)
+                  RadioListTile<CuratorVoiceTone>(
+                    value: tone,
+                    title: Text(tone.label),
+                    subtitle: Text(tone.description),
+                  ),
+              ],
             ),
+          ),
         ],
       ),
     );

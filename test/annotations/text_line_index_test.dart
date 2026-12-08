@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../lib/features/annotations/domain/text_line_index.dart';
+import 'package:projeto_leitor/features/annotations/domain/text_line_index.dart';
 
 TextFragmentBox _frag(
   String text, {

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/reading_themes.dart';
 import '../../curator_search/domain/curator_avatar_config.dart';

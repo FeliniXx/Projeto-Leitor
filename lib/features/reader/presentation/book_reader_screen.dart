@@ -1,11 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
 
-import '../../../app/di/ai_curator_providers.dart';
 import '../../../app/di/core_providers.dart';
 import '../../../app/theme/reading_themes.dart';
 import '../../../core/database/daos/books_dao.dart';

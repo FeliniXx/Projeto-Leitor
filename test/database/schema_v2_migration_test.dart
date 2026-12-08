@@ -17,7 +17,7 @@ void main() {
       () async {
     final schema = await verifier.schemaAt(1);
     final raw = schema.rawDatabase;
-    final now = 1700000000000;
+    const now = 1700000000000;
 
     // Seed v1 tables directly (downloaded book + cloud-only metadata book + progress + annotation + sticky note).
     raw.execute(

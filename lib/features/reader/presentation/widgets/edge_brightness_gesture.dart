@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Invisible left-edge strip reacting exclusively to vertical touch drags
 /// (`PointerDeviceKind.touch`) so brightness adjustment never conflicts with

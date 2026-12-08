@@ -19,7 +19,7 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 
 ---
 
-## Status Atual — Níveis 0A a 15 (Concluídos)
+## Status Atual — Níveis 0A a 16 (Concluídos)
 
 - **Nível 0A & 0B (Fundação Offline-First):**
   - Drift (SQLite) + triggers **FTS5** (`document_chunks_fts`) + fila `sync_queue_entries` com compactação por `(entity_type, entity_id)`.
@@ -93,6 +93,10 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
   - Bridge nativa 100% offline no canal `projeto_leitor/ocr` (`OcrPlugin.kt` com Google ML Kit Latin bundled no Android e `OcrBridge` com Apple Vision `VNRecognizeTextRequest` no iOS) e contrato `OcrTextRecognizer` / `MethodChannelOcrTextRecognizer`.
   - Fallback automático de OCR no `PdfrxPageTextExtractor`, no leitor S Pen (`BookReaderScreen._lineIndexForPage` convertendo caixas OCR em `TextLineIndex`), no `PdfrxTtsContentLoader` (leitura e destaque sincronizado em páginas escaneadas) e sinalização `IndexingStatus.needsOcr` no `BookIndexingPipeline`.
   - Ação manual **Executar OCR / Reindexar texto** em `BookActionsSheet`, dreno automático não bloqueante da fila `ai_enrich` no `AppLifecycleState.resumed` (`AutoShelfService.processPendingEnrichmentQueueAsync`) quando `GEMINI_API_KEY` está configurada e painel **IA & OCR On-Device** em `SettingsScreen` (`watchPendingAiEnrichmentCount` + disparo manual).
+- **Nível 16 (Fechamento da Versão 1.0 & Manutenção):**
+  - Versão `1.0.0+16` em `pubspec.yaml`; migração de todos os `package:flutter/material.dart` (depreciado no Flutter 3.50) para `package:material_ui/material_ui.dart` (dependência direta) e `RadioListTile` do Curador migrado para `RadioGroup`, zerando os avisos do `flutter analyze`.
+  - Limpeza de lints (`avoid_relative_lib_imports`, `prefer_const_declarations`, `unnecessary_import`) e estabilização do teste de sincronização com Google Drive (`InMemoryDeviceIdStore` + espera limitada).
+  - Guia de distribuição com APK por ABI (`--split-per-abi`) / `appbundle` para reduzir o tamanho de instalação, roteiro de validação ampliado (OCR, fila IA, PDF na nuvem) e dicas de manutenção para Windows + OneDrive em [CHECKLIST_TESTE_DISPOSITIVO.md](docs/CHECKLIST_TESTE_DISPOSITIVO.md).
 
 ---
 
@@ -104,5 +108,6 @@ flutter pub get
 dart run build_runner build --delete-conflicting-outputs
 flutter analyze --no-fatal-infos
 flutter test -j 4
-flutter build apk --release
+flutter build apk --release --split-per-abi   # APKs menores por arquitetura (arm64-v8a recomendado)
+flutter build appbundle --release             # Play Store
 ```

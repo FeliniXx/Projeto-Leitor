@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Displays [child] (PDF page image + normalized `[0..1]` overlay stack) zoomed
 /// and clipped to [visibleRect] (`[0..1] × [0..1]`, Y-down) while keeping all
