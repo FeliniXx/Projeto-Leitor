@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:ui';
 
 enum CuratorBodyStyle {
+  librarian('librarian', 'Bibliotecário'),
   owl('owl', 'Coruja'),
   clip('clip', 'Clipe'),
   cat('cat', 'Gato'),
@@ -14,7 +15,7 @@ enum CuratorBodyStyle {
   static CuratorBodyStyle fromStorage(String? value) =>
       CuratorBodyStyle.values.firstWhere(
         (e) => e.storageValue == value,
-        orElse: () => CuratorBodyStyle.owl,
+        orElse: () => CuratorBodyStyle.librarian,
       );
 }
 
@@ -69,14 +70,14 @@ enum CuratorHatStyle {
       );
 }
 
-/// Persisted physiognomy configuration of the Curator ("Clippy") avatar.
+/// Persisted physiognomy configuration of the Curator avatar.
 class CuratorAvatarConfig {
   const CuratorAvatarConfig({
-    this.body = CuratorBodyStyle.owl,
+    this.body = CuratorBodyStyle.librarian,
     this.eyes = CuratorEyeStyle.curious,
-    this.glasses = CuratorGlassesStyle.round,
+    this.glasses = CuratorGlassesStyle.none,
     this.hat = CuratorHatStyle.none,
-    this.accentHex = '#9B2C2C',
+    this.accentHex = '#9E7852',
   });
 
   final CuratorBodyStyle body;
@@ -91,7 +92,7 @@ class CuratorAvatarConfig {
       final parsed = int.tryParse('FF$clean', radix: 16);
       if (parsed != null) return Color(parsed);
     }
-    return const Color(0xFF9B2C2C);
+    return const Color(0xFF9E7852);
   }
 
   CuratorAvatarConfig copyWith({
@@ -126,7 +127,7 @@ class CuratorAvatarConfig {
         eyes: CuratorEyeStyle.fromStorage(m['eyes'] as String?),
         glasses: CuratorGlassesStyle.fromStorage(m['glasses'] as String?),
         hat: CuratorHatStyle.fromStorage(m['hat'] as String?),
-        accentHex: (m['accent'] as String?) ?? '#9B2C2C',
+        accentHex: (m['accent'] as String?) ?? '#9E7852',
       );
     } catch (_) {
       return const CuratorAvatarConfig();

@@ -179,7 +179,7 @@ class AppDatabase extends _$AppDatabase {
         id: const Value('default'),
         name: const Value('Curador'),
         avatarConfigJson:
-            '{"body":"owl","eyes":"curious","glasses":"round","accent":"#9B2C2C"}',
+            '{"body":"librarian","eyes":"curious","glasses":"none","hat":"none","accent":"#9E7852"}',
         voiceTone: const Value('friendly'),
         updatedAt: now,
       ),

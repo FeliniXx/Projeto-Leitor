@@ -1,13 +1,17 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../../app/theme/reading_themes.dart';
 import '../../curator_search/domain/curator_avatar_config.dart';
 import '../../curator_search/presentation/widgets/curator_avatar_widget.dart';
 
-/// Lightweight <1.5s vector entrance sequence rendered over the live Home view
-/// so Drift data hydrates in parallel with zero cold-start blocking.
+/// Classical architectural doorway entrance (<1.5s) rendered over the live
+/// Home view so Drift data hydrates in parallel with zero cold-start blocking.
 ///
-/// Tapping anywhere on the screen skips immediately to the Reading Desk.
+/// Mirrors the "BIBLIOTECA" stone arch, double carved wood doors swinging open
+/// in 3D, the warm illustrated library interior, and the welcoming Librarian
+/// curator with a comic/storybook speech bubble. Tapping anywhere skips at once.
 class LibraryEntranceOverlay extends StatefulWidget {
   const LibraryEntranceOverlay({
     super.key,
@@ -63,10 +67,17 @@ class _LibraryEntranceOverlayState extends State<LibraryEntranceOverlay>
         animation: _controller,
         builder: (context, _) {
           final t = _controller.value;
-          final doorOpen = Curves.easeOutCubic.transform((t / 0.58).clamp(0.0, 1.0));
+          final doorOpen =
+              Curves.easeOutCubic.transform((t / 0.62).clamp(0.0, 1.0));
           final curatorApproach =
-              Curves.easeOutCubic.transform(((t - 0.18) / 0.65).clamp(0.0, 1.0));
-          final fadeOut = t > 0.85 ? ((1.0 - t) / 0.15).clamp(0.0, 1.0) : 1.0;
+              Curves.easeOutCubic.transform(((t - 0.16) / 0.60).clamp(0.0, 1.0));
+          final fadeOut =
+              t > 0.85 ? ((1.0 - t) / 0.15).clamp(0.0, 1.0) : 1.0;
+          final archFade =
+              (1.0 - ((t - 0.58) / 0.28).clamp(0.0, 1.0)).clamp(0.0, 1.0);
+
+          final leftAngle = -doorOpen * 1.42;
+          final rightAngle = doorOpen * 1.42;
 
           return Opacity(
             opacity: fadeOut,
@@ -75,103 +86,151 @@ class _LibraryEntranceOverlayState extends State<LibraryEntranceOverlay>
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                // Background depth hall with distant wood shelves (parallax).
-                CustomPaint(
-                  painter: _HistoricalHallPainter(
-                    doorOpen: doorOpen,
-                    depthScale: 0.92 + 0.08 * doorOpen,
-                  ),
-                ),
-                // Approaching Curator walking toward the Reading Desk.
-                Align(
-                  alignment: Alignment(
-                    0,
-                    0.06 + (1.0 - curatorApproach) * 0.10,
-                  ),
-                  child: Transform.scale(
-                    scale: 0.55 + curatorApproach * 0.55,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                  // 1. Warm illustrated library interior revealed behind doors.
+                  Transform.scale(
+                    scale: 1.0 + 0.08 * doorOpen,
+                    child: Stack(
+                      fit: StackFit.expand,
                       children: [
-                        CuratorAvatarWidget(
-                          config: widget.avatarConfig,
-                          expression: CuratorExpression.happy,
-                          size: 92,
+                        CustomPaint(
+                          painter: _HistoricalHallPainter(
+                            doorOpen: doorOpen,
+                            depthScale: 0.94 + 0.06 * doorOpen,
+                          ),
                         ),
-                        const SizedBox(height: 10),
-                        Opacity(
-                          opacity: curatorApproach.clamp(0.0, 1.0),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppPalettes.warmWoodLight,
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(color: AppPalettes.shelfLedge),
-                            ),
-                            child: const Text(
-                              'Bem-vindo à sua Biblioteca',
-                              style: TextStyle(
-                                color: AppPalettes.inkPrimary,
-                                fontWeight: FontWeight.w600,
-                              ),
+                        ImageFiltered(
+                          imageFilter: ui.ImageFilter.blur(
+                            sigmaX: 2.0,
+                            sigmaY: 2.0,
+                          ),
+                          child: Image.asset(
+                            'assets/flow/scenes/library_desk_scene.jpg',
+                            fit: BoxFit.cover,
+                            alignment: const Alignment(0, -0.1),
+                            errorBuilder: (_, __, ___) =>
+                                const SizedBox.shrink(),
+                          ),
+                        ),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                const Color(0xFF1F140D).withValues(alpha: 0.42),
+                                const Color(0xFF2B1D14).withValues(alpha: 0.25),
+                                const Color(0xFF23160E).withValues(alpha: 0.58),
+                              ],
                             ),
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-                // Left & right carved doors sliding/swinging open outward.
-                IgnorePointer(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Transform.translate(
-                          offset: Offset(
-                            -MediaQuery.sizeOf(context).width * 0.52 * doorOpen,
-                            0,
-                          ),
-                          child: const _LibraryDoorLeaf(isLeft: true),
+
+                  // 2. Welcoming Librarian curator + speech bubble.
+                  Align(
+                    alignment: Alignment(
+                      0,
+                      0.14 + (1.0 - curatorApproach) * 0.08,
+                    ),
+                    child: Opacity(
+                      opacity: (0.25 + 0.75 * curatorApproach).clamp(0.0, 1.0),
+                      child: Transform.scale(
+                        scale: 0.78 + curatorApproach * 0.24,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Opacity(
+                              opacity: curatorApproach.clamp(0.0, 1.0),
+                              child: const _WelcomeSpeechBubble(
+                                title: 'Bem-vindo à sua Biblioteca!',
+                                subtitle:
+                                    'Seu acervo está pronto para a leitura.',
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            CuratorAvatarWidget(
+                              config: widget.avatarConfig,
+                              expression: CuratorExpression.happy,
+                              size: 112,
+                            ),
+                          ],
                         ),
-                      ),
-                      Expanded(
-                        child: Transform.translate(
-                          offset: Offset(
-                            MediaQuery.sizeOf(context).width * 0.52 * doorOpen,
-                            0,
-                          ),
-                          child: const _LibraryDoorLeaf(isLeft: false),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 28,
-                  child: Center(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.45),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: const Text(
-                        'Toque em qualquer ponto para entrar',
-                        style: TextStyle(color: Colors.white, fontSize: 12),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
+
+                  // 3. Double carved wooden doors swinging outward in 3D perspective.
+                  IgnorePointer(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Transform(
+                            alignment: Alignment.centerLeft,
+                            transform: Matrix4.identity()
+                              ..setEntry(3, 2, 0.0014)
+                              ..rotateY(leftAngle),
+                            child: const _LibraryDoorLeaf(isLeft: true),
+                          ),
+                        ),
+                        Expanded(
+                          child: Transform(
+                            alignment: Alignment.centerRight,
+                            transform: Matrix4.identity()
+                              ..setEntry(3, 2, 0.0014)
+                              ..rotateY(rightAngle),
+                            child: const _LibraryDoorLeaf(isLeft: false),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // 4. Classical stone arch & "BIBLIOTECA" glass transom above doorway.
+                  IgnorePointer(
+                    child: Opacity(
+                      opacity: archFade,
+                      child: Align(
+                        alignment: Alignment.topCenter,
+                        child: SizedBox(
+                          height: MediaQuery.sizeOf(context).height * 0.25,
+                          width: double.infinity,
+                          child: const CustomPaint(
+                            painter: _StoneArchTransomPainter(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // 5. Tap-to-skip pill at bottom.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 28,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: const Color(0xFFD4A359).withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: const Text(
+                          'Toque em qualquer ponto para entrar',
+                          style: TextStyle(color: Colors.white, fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },
@@ -202,6 +261,100 @@ class LibraryEntranceScreen extends StatelessWidget {
   }
 }
 
+class _WelcomeSpeechBubble extends StatelessWidget {
+  const _WelcomeSpeechBubble({
+    required this.title,
+    required this.subtitle,
+  });
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          constraints: const BoxConstraints(maxWidth: 270),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFBF5E6),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFF7A5636), width: 2),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.28),
+                blurRadius: 12,
+                offset: const Offset(0, 5),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: AppPalettes.inkPrimary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 14.5,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppPalettes.inkPrimary.withValues(alpha: 0.78),
+                  fontSize: 11.8,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(
+          width: 24,
+          height: 11,
+          child: CustomPaint(painter: _SpeechTailPainter()),
+        ),
+      ],
+    );
+  }
+}
+
+class _SpeechTailPainter extends CustomPainter {
+  const _SpeechTailPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width / 2;
+    final fill = Path()
+      ..moveTo(cx - 10, 0)
+      ..lineTo(cx, size.height)
+      ..lineTo(cx + 10, 0)
+      ..close();
+    canvas.drawPath(fill, Paint()..color = const Color(0xFFFBF5E6));
+
+    final border = Path()
+      ..moveTo(cx - 10, 0)
+      ..lineTo(cx, size.height)
+      ..lineTo(cx + 10, 0);
+    canvas.drawPath(
+      border,
+      Paint()
+        ..color = const Color(0xFF7A5636)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 class _LibraryDoorLeaf extends StatelessWidget {
   const _LibraryDoorLeaf({required this.isLeft});
 
@@ -227,31 +380,176 @@ class _DoorLeafPainter extends CustomPainter {
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
-        colors: [Color(0xFF5A3724), Color(0xFF3E2416)],
+        colors: [Color(0xFF6B4229), Color(0xFF4C2C1A), Color(0xFF3A2013)],
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, woodPaint);
 
-    final trimPaint = Paint()
-      ..color = const Color(0xFFC5A888)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0;
+    // Subtle vertical oak planks
+    final grain = Paint()
+      ..color = Colors.black.withValues(alpha: 0.16)
+      ..strokeWidth = 1.0;
+    for (var x = 18.0; x < size.width; x += 26.0) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grain);
+    }
 
-    final inset = Rect.fromLTWH(
-      14,
-      24,
-      (size.width - 28).clamp(8.0, size.width),
-      (size.height - 48).clamp(8.0, size.height),
+    // Center seam border
+    final seamX = isLeft ? size.width - 1.5 : 1.5;
+    canvas.drawLine(
+      Offset(seamX, 0),
+      Offset(seamX, size.height),
+      Paint()
+        ..color = const Color(0xFF23130A)
+        ..strokeWidth = 3.0,
     );
-    canvas.drawRect(inset, trimPaint);
 
+    // Three classical carved inset door panels
+    final panelStroke = Paint()
+      ..color = const Color(0xFFC5A888).withValues(alpha: 0.55)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8;
+    final panelShadow = Paint()
+      ..color = Colors.black.withValues(alpha: 0.22)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2;
+
+    const leftPad = 14.0;
+    final width = (size.width - 28).clamp(10.0, size.width);
+    final segments = [
+      (top: size.height * 0.21, h: size.height * 0.18),
+      (top: size.height * 0.42, h: size.height * 0.25),
+      (top: size.height * 0.70, h: size.height * 0.22),
+    ];
+    for (final seg in segments) {
+      final r = Rect.fromLTWH(leftPad, seg.top, width, seg.h);
+      canvas.drawRect(r.shift(const Offset(1, 1)), panelShadow);
+      canvas.drawRect(r, panelStroke);
+    }
+
+    // Brass handle plate & lever
     final handleX = isLeft ? size.width - 22 : 22.0;
-    final handlePaint = Paint()..color = const Color(0xFFD6B47E);
-    canvas.drawCircle(Offset(handleX, size.height * 0.52), 7, handlePaint);
+    final handleY = size.height * 0.53;
+    final brass = Paint()..color = const Color(0xFFD6B47E);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset(handleX, handleY), width: 9, height: 28),
+        const Radius.circular(3),
+      ),
+      Paint()..color = const Color(0xFF9C7B48),
+    );
+    canvas.drawCircle(Offset(handleX, handleY - 5), 5.5, brass);
   }
 
   @override
   bool shouldRepaint(covariant _DoorLeafPainter oldDelegate) =>
       oldDelegate.isLeft != isLeft;
+}
+
+class _StoneArchTransomPainter extends CustomPainter {
+  const _StoneArchTransomPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stoneLight = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFFB9AFA1), Color(0xFF9B8F7E)],
+      ).createShader(Offset.zero & size);
+    final archLine = Paint()
+      ..color = const Color(0xFF5A4E41)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.2;
+
+    final lintelY = size.height * 0.78;
+    final archCenter = Offset(size.width / 2, lintelY);
+    final archRx = size.width * 0.45;
+    final archRy = lintelY * 0.90;
+    final archRect = Rect.fromCenter(
+      center: archCenter,
+      width: archRx * 2,
+      height: archRy * 2,
+    );
+
+    // Clip everything strictly above lintel bottom so no ellipse spills over doors.
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, size.width, size.height));
+
+    // Stone spandrel purely above the lintel.
+    final spandrelClip = Path()
+      ..addRect(Rect.fromLTWH(0, 0, size.width, lintelY))
+      ..addOval(archRect);
+    spandrelClip.fillType = PathFillType.evenOdd;
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, size.width, lintelY));
+    canvas.drawPath(spandrelClip, stoneLight);
+    canvas.restore();
+
+    // Transom radial window mullions & dark glass backdrop above lintelY.
+    canvas.save();
+    canvas.clipPath(
+      Path()
+        ..moveTo(archCenter.dx - archRx, lintelY)
+        ..arcTo(archRect, 3.14159, 3.14159, false)
+        ..close(),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width, lintelY),
+      Paint()..color = const Color(0xFF3E3024).withValues(alpha: 0.74),
+    );
+    final mullion = Paint()
+      ..color = const Color(0xFF6B5847)
+      ..strokeWidth = 2.5;
+    for (final ratio in [-0.45, 0.0, 0.45]) {
+      canvas.drawLine(
+        archCenter,
+        Offset(archCenter.dx + archRx * ratio, 0),
+        mullion,
+      );
+    }
+    canvas.restore();
+
+    // Inner stone lintel beam + "BIBLIOTECA" plaque
+    canvas.drawRect(
+      Rect.fromLTWH(0, lintelY, size.width, size.height - lintelY),
+      Paint()..color = const Color(0xFFA79C8E),
+    );
+    canvas.drawLine(
+      Offset(0, lintelY),
+      Offset(size.width, lintelY),
+      archLine,
+    );
+    canvas.drawLine(
+      Offset(0, size.height),
+      Offset(size.width, size.height),
+      archLine,
+    );
+    canvas.drawArc(archRect, 3.14159, 3.14159, false, archLine);
+    canvas.restore();
+
+    final pb = TextPainter(
+      text: const TextSpan(
+        text: 'BIBLIOTECA',
+        style: TextStyle(
+          fontFamily: 'Georgia',
+          color: Color(0xFF2B2118),
+          fontSize: 15,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 3.2,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    pb.paint(
+      canvas,
+      Offset(
+        (size.width - pb.width) / 2,
+        lintelY + (size.height - lintelY - pb.height) / 2,
+      ),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class _HistoricalHallPainter extends CustomPainter {
@@ -273,17 +571,15 @@ class _HistoricalHallPainter extends CustomPainter {
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, bg);
 
-    // Distant library arches & warm shelves silhouette with gentle parallax.
     final shelfPaint = Paint()
       ..color = const Color(0xFF3A2518).withValues(alpha: 0.72);
     final w = size.width * depthScale;
     final left = (size.width - w) * 0.5;
     for (var i = 0; i < 4; i++) {
-      final y = size.height * (0.20 + i * 0.13);
+      final y = size.height * (0.22 + i * 0.13);
       canvas.drawRect(Rect.fromLTWH(left + 24, y, w - 48, 8), shelfPaint);
     }
 
-    // Warm reading desk horizon at bottom.
     final deskPaint = Paint()..color = const Color(0xFFB5926E);
     canvas.drawRect(
       Rect.fromLTWH(0, size.height * 0.76, size.width, size.height * 0.24),

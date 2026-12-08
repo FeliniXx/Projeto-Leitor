@@ -144,6 +144,11 @@ class _CuratorVectorPainter extends CustomPainter {
     // 2. Eyes
     _paintEyes(canvas, radius, blink);
 
+    // 2b. Facial features for the illustrated librarian (brows, mustache, smile)
+    if (config.body == CuratorBodyStyle.librarian) {
+      _paintLibrarianDetails(canvas, radius);
+    }
+
     // 3. Glasses
     _paintGlasses(canvas, radius);
 
@@ -178,6 +183,9 @@ class _CuratorVectorPainter extends CustomPainter {
       ..strokeWidth = 2.2;
 
     switch (config.body) {
+      case CuratorBodyStyle.librarian:
+        _paintLibrarianBody(canvas, r, accent, stroke);
+
       case CuratorBodyStyle.owl:
         // Ear tufts
         final earL = Path()
@@ -264,6 +272,152 @@ class _CuratorVectorPainter extends CustomPainter {
           inner,
         );
     }
+  }
+
+  void _paintLibrarianBody(
+    Canvas canvas,
+    double r,
+    Color sweaterColor,
+    Paint stroke,
+  ) {
+    final thinStroke = Paint()
+      ..color = const Color(0xFF2B2118)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // Knit sweater shoulders + cream collar
+    final shoulders = Path()
+      ..moveTo(-r * 1.12, r * 1.18)
+      ..quadraticBezierTo(-r * 0.95, r * 0.56, 0, r * 0.58)
+      ..quadraticBezierTo(r * 0.95, r * 0.56, r * 1.12, r * 1.18)
+      ..close();
+    canvas.drawPath(shoulders, Paint()..color = sweaterColor);
+    canvas.drawPath(shoulders, stroke);
+
+    final collar = Path()
+      ..moveTo(-r * 0.42, r * 0.62)
+      ..lineTo(0, r * 0.96)
+      ..lineTo(r * 0.42, r * 0.62)
+      ..close();
+    canvas.drawPath(collar, Paint()..color = const Color(0xFFF4EBDC));
+    canvas.drawPath(collar, thinStroke);
+
+    // Bushy white hair silhouette radiating around top & sides (back layer)
+    final hairFill = Paint()..color = const Color(0xFFF3EFE8);
+    final hairShade = Paint()..color = const Color(0xFFDAD3C7);
+    final hairPath = Path()
+      ..moveTo(-r * 0.88, r * 0.16)
+      ..quadraticBezierTo(-r * 1.42, r * 0.08, -r * 1.24, -r * 0.28)
+      ..quadraticBezierTo(-r * 1.44, -r * 0.64, -r * 0.98, -r * 0.78)
+      ..quadraticBezierTo(-r * 0.92, -r * 1.18, -r * 0.42, -r * 1.04)
+      ..quadraticBezierTo(0, -r * 1.32, r * 0.42, -r * 1.04)
+      ..quadraticBezierTo(r * 0.92, -r * 1.18, r * 0.98, -r * 0.78)
+      ..quadraticBezierTo(r * 1.44, -r * 0.64, r * 1.24, -r * 0.28)
+      ..quadraticBezierTo(r * 1.42, r * 0.08, r * 0.88, r * 0.16)
+      ..close();
+    canvas.drawPath(hairPath, hairShade);
+    canvas.drawPath(hairPath, hairFill);
+    canvas.drawPath(hairPath, thinStroke);
+
+    // Ears
+    final skinPaint = Paint()..color = const Color(0xFFE9BF9B);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(-r * 0.92, -r * 0.06),
+        width: r * 0.24,
+        height: r * 0.36,
+      ),
+      skinPaint,
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(r * 0.92, -r * 0.06),
+        width: r * 0.24,
+        height: r * 0.36,
+      ),
+      skinPaint,
+    );
+
+    // Warm illustrated head oval
+    final headRect = Rect.fromCenter(
+      center: Offset(0, -r * 0.06),
+      width: r * 1.72,
+      height: r * 1.66,
+    );
+    canvas.drawOval(headRect, skinPaint);
+    canvas.drawOval(headRect, thinStroke);
+
+    // Soft cheek warmth
+    final cheekPaint = Paint()
+      ..color = const Color(0xFFD98672).withValues(alpha: 0.26);
+    canvas.drawCircle(Offset(-r * 0.52, r * 0.06), r * 0.15, cheekPaint);
+    canvas.drawCircle(Offset(r * 0.52, r * 0.06), r * 0.15, cheekPaint);
+  }
+
+  void _paintLibrarianDetails(Canvas canvas, double r) {
+    final hairStroke = Paint()
+      ..color = const Color(0xFF2B2118)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // White eyebrows
+    final browFill = Paint()..color = const Color(0xFFF4F1EB);
+    final browLift = expression == CuratorExpression.happy ? -r * 0.04 : 0.0;
+    for (final side in [-1.0, 1.0]) {
+      final bx = side * r * 0.34;
+      final by = -r * 0.45 + browLift;
+      final brow = Path()
+        ..moveTo(bx - side * r * 0.20, by + r * 0.04)
+        ..quadraticBezierTo(bx, by - r * 0.09, bx + side * r * 0.20, by + r * 0.02)
+        ..quadraticBezierTo(bx, by + r * 0.02, bx - side * r * 0.20, by + r * 0.04)
+        ..close();
+      canvas.drawPath(brow, browFill);
+      canvas.drawPath(brow, hairStroke);
+    }
+
+    // Subtle nose bridge & tip
+    final nose = Path()
+      ..moveTo(0, -r * 0.14)
+      ..quadraticBezierTo(r * 0.10, r * 0.05, 0, r * 0.10)
+      ..quadraticBezierTo(-r * 0.08, r * 0.08, -r * 0.06, r * 0.03);
+    canvas.drawPath(
+      nose,
+      Paint()
+        ..color = const Color(0xFF9C694B)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Friendly smile below mustache
+    if (expression == CuratorExpression.happy) {
+      final mouth = Path()
+        ..moveTo(-r * 0.26, r * 0.33)
+        ..quadraticBezierTo(0, r * 0.62, r * 0.26, r * 0.33)
+        ..close();
+      canvas.drawPath(mouth, Paint()..color = const Color(0xFF8E3B2E));
+      canvas.drawPath(mouth, hairStroke);
+    } else {
+      final smile = Path()
+        ..moveTo(-r * 0.22, r * 0.38)
+        ..quadraticBezierTo(0, r * 0.50, r * 0.22, r * 0.38);
+      canvas.drawPath(smile, hairStroke);
+    }
+
+    // Iconic bushy white mustache
+    final mustache = Path()
+      ..moveTo(0, r * 0.16)
+      ..quadraticBezierTo(-r * 0.36, r * 0.12, -r * 0.52, r * 0.30)
+      ..quadraticBezierTo(-r * 0.30, r * 0.42, 0, r * 0.29)
+      ..quadraticBezierTo(r * 0.30, r * 0.42, r * 0.52, r * 0.30)
+      ..quadraticBezierTo(r * 0.36, r * 0.12, 0, r * 0.16)
+      ..close();
+    canvas.drawPath(mustache, Paint()..color = const Color(0xFFF4F1EB));
+    canvas.drawPath(mustache, hairStroke);
   }
 
   void _paintEyes(Canvas canvas, double r, bool blink) {

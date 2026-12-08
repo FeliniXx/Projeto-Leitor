@@ -165,6 +165,7 @@ class _CuratorCustomizationScreenState
             spacing: 10,
             children: [
               for (final hex in const [
+                '#9E7852',
                 '#9B2C2C',
                 '#2B5B84',
                 '#2F5249',

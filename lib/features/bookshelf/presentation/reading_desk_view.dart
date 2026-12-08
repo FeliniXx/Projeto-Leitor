@@ -40,7 +40,7 @@ class ReadingDeskView extends StatelessWidget {
     return Container(
       key: const ValueKey('reading-desk-view'),
       margin: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 14),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
@@ -62,94 +62,177 @@ class ReadingDeskView extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.menu_book_rounded,
-                size: 20,
-                color: AppPalettes.inkPrimary,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Mesa de Leitura',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppPalettes.inkPrimary,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 88),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Image.asset(
+                      'assets/flow/scenes/library_desk_scene.jpg',
+                      fit: BoxFit.cover,
+                      alignment: const Alignment(0, -0.30),
+                      errorBuilder: (_, __, ___) => Container(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [Color(0xFF5D3A22), Color(0xFF8C623E)],
+                          ),
+                        ),
                       ),
                     ),
-                    Text(
-                      inProgressBooks.isEmpty
-                          ? 'Nenhum livro em andamento no momento'
-                          : '${inProgressBooks.length} '
-                              '${inProgressBooks.length == 1 ? 'leitura ativa' : 'leituras ativas'} '
-                              'para retomar em 1 toque',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: AppPalettes.inkPrimary.withValues(alpha: 0.78),
+                  ),
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            const Color(0xFF2B1B10).withValues(alpha: 0.78),
+                            const Color(0xFF2B1B10).withValues(alpha: 0.35),
+                            const Color(0xFF2B1B10).withValues(alpha: 0.65),
+                          ],
+                        ),
                       ),
                     ),
-                  ],
-                ),
-              ),
-              InkWell(
-                key: const ValueKey('curator-activate-button'),
-                onTap: onActivateCurator,
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
                   ),
-                  decoration: BoxDecoration(
-                    color: AppPalettes.warmWoodLight,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: AppPalettes.shelfLedge),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      CuratorAvatarWidget(
-                        config: avatarConfig,
-                        expression: isListening
-                            ? CuratorExpression.listening
-                            : CuratorExpression.idle,
-                        size: 30,
-                      ),
-                      const SizedBox(width: 6),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Curador',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppPalettes.inkPrimary,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.menu_book_rounded,
+                                    size: 18,
+                                    color: Color(0xFFF6EFE2),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      'Mesa de Leitura',
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          theme.textTheme.titleMedium?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        color: const Color(0xFFFBF5E6),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                inProgressBooks.isEmpty
+                                    ? 'Nenhum livro em andamento no momento'
+                                    : '${inProgressBooks.length} '
+                                        '${inProgressBooks.length == 1 ? 'leitura ativa' : 'leituras ativas'} '
+                                        'para retomar em 1 toque',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: const Color(0xFFEDE0CA),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFFBF5E6)
+                                      .withValues(alpha: 0.94),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(
+                                    color: const Color(0xFF7A5636),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'Bem-vindo! Pronto para ler?',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppPalettes.inkPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          key: const ValueKey('curator-activate-button'),
+                          onTap: onActivateCurator,
+                          borderRadius: BorderRadius.circular(999),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppPalettes.warmWoodLight
+                                  .withValues(alpha: 0.96),
+                              borderRadius: BorderRadius.circular(999),
+                              border:
+                                  Border.all(color: AppPalettes.shelfLedge),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                CuratorAvatarWidget(
+                                  config: avatarConfig,
+                                  expression: isListening
+                                      ? CuratorExpression.listening
+                                      : CuratorExpression.idle,
+                                  size: 32,
+                                ),
+                                const SizedBox(width: 6),
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Curador',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppPalettes.inkPrimary,
+                                      ),
+                                    ),
+                                    if (wakeWordEnabled)
+                                      Text(
+                                        isListening
+                                            ? '"Hey, Curador!" ativo'
+                                            : 'Voz aguardando',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: isListening
+                                              ? AppPalettes.ribbonRed
+                                              : AppPalettes.inkPrimary
+                                                  .withValues(alpha: 0.65),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
-                          if (wakeWordEnabled)
-                            Text(
-                              isListening
-                                  ? '"Hey, Curador!" ativo'
-                                  : 'Voz aguardando',
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: isListening
-                                    ? AppPalettes.ribbonRed
-                                    : AppPalettes.inkPrimary
-                                        .withValues(alpha: 0.65),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
           const SizedBox(height: 10),
           if (inProgressBooks.isEmpty)
