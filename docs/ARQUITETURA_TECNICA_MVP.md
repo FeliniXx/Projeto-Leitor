@@ -209,7 +209,7 @@ Este é um dos diferenciais centrais do app e deve ser tratado com precisão geo
 
 ## 7. Roadmap de Implementação
 
-### Níveis 0A a 11 (Concluídos)
+### Níveis 0A a 12 (Concluídos)
 - [x] **Nível 0A & 0B:** Setup Flutter (Android/iOS), Drift + FTS5 + `sync_queue_entries`, `FileVault` (SHA-256 + validação anti-traversal) e `ImportBookService`.
 - [x] **Nível 1 (MVP):** Estante virtual física (lombadas recolhidas ↔ capas expandidas, marca-páginas vermelho contínuo), filtros combinados e Leitor PDF estilo livro.
 - [x] **Nível 2:** Motor híbrido S Pen (`TextLineIndex`, `StrokeModeClassifier`, `RepaintBoundary`, pressão, botão lateral, rejeição de palma) e post-its normalizados.
@@ -222,9 +222,7 @@ Este é um dos diferenciais centrais do app e deve ser tratado com precisão geo
 - [x] **Nível 9:** Abertura leve das portas da biblioteca histórica (`LibraryEntranceOverlay`, `< 1,5 s` com skip ao toque), Mesa de Leitura (`ReadingDeskView`, apenas `in_progress`) + prateleiras filtráveis via botão superior direito (`LibraryFilterSheet`) e voz (`CuratorVoiceRouter`), `WakeWordEngine` 100% offline (`"Hey, Curador!"` → `"Olá, como posso ajudar?"`) com desligamento imediato do microfone e `SettingsScreen` persistido em `FileAppSettingsStore`.
 - [x] **Nível 10:** Atualização do `pdfrx` (`>=2.6.6 <2.7.0`) compatível com Flutter 3.50 + migração para `loadStructuredText`, `WakeWordPlugin.kt` (`SpeechRecognizer` offline Android com `createOnDeviceSpeechRecognizer` / `EXTRA_PREFER_OFFLINE`) + espelho `WakeWordBridge` (`SFSpeechRecognizer` `requiresOnDeviceRecognition = true`) no iOS ligados ao canal `projeto_leitor/wake_word`, permissão `RECORD_AUDIO` sob demanda com `WakeWordState.permissionDenied`, corte imediato ao sair para background e build `flutter build apk --debug` validado com `libpdfium.so`.
 - [x] **Nível 11:** Lançador OAuth2 PKCE nativo (`OAuthBrowserPlugin.kt` / `NetworkStatusPlugin.kt` Android e `OAuthBrowserBridge` / `NetworkStatusBridge` iOS) com deep link `com.projetoleitor.app:/oauth2redirect`, validação CSRF (`state`), conexão de `GoogleDriveProvider` (`appDataFolder`) via `--dart-define` (`GOOGLE_DRIVE_CLIENT_ID`), políticas `autoSyncEnabled` / `autoSyncOnWifiOnly` (`SyncStatus.waitingForWifi`), fluxo real na `CloudSyncScreen` e guia `docs/CONFIGURACAO_GOOGLE_DRIVE_OAUTH.md`.
-
-### Reta Final para Uso em Dispositivo (Planejado)
-- [ ] **Nível 12:** Nome final (`Leitor Inteligente`), ícone adaptativo Android + `AppIcon` iOS, splash nativa (`#F3ECE1`), assinatura release (`android/key.properties`) + ProGuard/R8, build `flutter build apk --release` e roteiro `docs/CHECKLIST_TESTE_DISPOSITIVO.md`.
+- [x] **Nível 12:** Nome final (`Leitor Inteligente`), ícone adaptativo Android + 15 PNGs opacos `AppIcon` iOS, splash nativa (`#F3ECE1`, incl. `values-v31` e `LaunchScreen.storyboard`), assinatura release via `android/key.properties` + ProGuard/R8 (`isMinifyEnabled` + `isShrinkResources`), build `flutter build apk --release` e roteiro `docs/CHECKLIST_TESTE_DISPOSITIVO.md`.
 
 ---
 

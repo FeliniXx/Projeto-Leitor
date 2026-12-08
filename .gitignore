@@ -27,3 +27,6 @@ coverage/
 *.log
 .env
 .env.*
+android/key.properties
+*.jks
+*.keystore

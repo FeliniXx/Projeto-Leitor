@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Book dark walnut spine & outer cover -->
+    <path
+        android:fillColor="#3D251A"
+        android:pathData="M26,34 L82,34 Q85,34 85,37 L85,73 Q85,76 82,76 L26,76 Q23,76 23,73 L23,37 Q23,34 26,34 Z" />
+    <!-- Left open parchment page -->
+    <path
+        android:fillColor="#F3ECE1"
+        android:pathData="M27,37 L53,39 L53,72 L27,72 Z" />
+    <!-- Right open parchment page -->
+    <path
+        android:fillColor="#E9DEC9"
+        android:pathData="M55,39 L81,37 L81,72 L55,72 Z" />
+    <!-- Center book fold shadow -->
+    <path
+        android:fillColor="#CBBBA3"
+        android:pathData="M53,39 L55,39 L55,72 L53,72 Z" />
+    <!-- Subtle printed text lines on left page -->
+    <path
+        android:strokeColor="#B6A690"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M32,46 L48,47 M32,52 L48,53 M32,58 L46,59 M32,64 L44,65" />
+    <!-- Subtle printed text lines on right page -->
+    <path
+        android:strokeColor="#B6A690"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:pathData="M59,47 L75,46 M59,53 L75,52 M59,59 L70,58" />
+    <!-- Signature crimson ribbon bookmark -->
+    <path
+        android:fillColor="#B83A2D"
+        android:pathData="M61,35 L68,35 L68,61 L64.5,57 L61,61 Z" />
+    <!-- S Pen / stylus diagonal accent -->
+    <path
+        android:fillColor="#D4A359"
+        android:pathData="M63,74 L77,58 L81,62 L67,78 Z" />
+    <path
+        android:fillColor="#3D251A"
+        android:pathData="M60.5,79.5 L63,74 L67,78 Z" />
+</vector>

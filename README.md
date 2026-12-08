@@ -6,6 +6,7 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 
 - [Arquitetura Técnica e Especificação do MVP](docs/ARQUITETURA_TECNICA_MVP.md)
 - [Configuração Google Drive OAuth 2.0 (PKCE + AppData)](docs/CONFIGURACAO_GOOGLE_DRIVE_OAUTH.md)
+- [Checklist de Release e Teste em Hardware Real](docs/CHECKLIST_TESTE_DISPOSITIVO.md)
 - [CI (GitHub Actions)](.github/workflows/ci.yml)
 
 ---
@@ -18,7 +19,7 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 
 ---
 
-## Status Atual — Níveis 0A a 11 (Concluídos)
+## Status Atual — Níveis 0A a 12 (Concluídos)
 
 - **Nível 0A & 0B (Fundação Offline-First):**
   - Drift (SQLite) + triggers **FTS5** (`document_chunks_fts`) + fila `sync_queue_entries` com compactação por `(entity_type, entity_id)`.
@@ -77,16 +78,14 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
   - Canais nativos `projeto_leitor/oauth` (`OAuthBrowserPlugin.kt` com Chrome Custom Tabs / `onNewIntent` no Android e `OAuthBrowserBridge` com `ASWebAuthenticationSession` no iOS) e `projeto_leitor/network` (`NetworkStatusPlugin.kt` / `NWPathMonitor`), com deep link `com.projetoleitor.app:/oauth2redirect` registrado em `AndroidManifest.xml` e `Info.plist`.
   - Fluxo interativo `OAuth2PkceClient.authenticateInteractive` com PKCE `S256`, proteção CSRF por `state`, tratamento de cancelamento (`OAuthBrowserCancelledException`) e armazenamento cifrado no Keystore/Keychain (`SecureTokenPlugin.kt` / `SecureTokenBridge`).
   - Conexão real de `GoogleDriveProvider` (`appDataFolder`) no DI (`sync_providers.dart`, `--dart-define=GOOGLE_DRIVE_CLIENT_ID`), hidratação offline sem chamadas de rede no boot, políticas `autoSyncEnabled` e `autoSyncOnWifiOnly` (`SyncStatus.waitingForWifi` no `SyncEngine` e retomada em `LibraryHomeView`), botão manual para dados móveis na `CloudSyncScreen` e guia [CONFIGURACAO_GOOGLE_DRIVE_OAUTH.md](docs/CONFIGURACAO_GOOGLE_DRIVE_OAUTH.md).
+- **Nível 12 (Identidade Visual, APK Release Assinado & Validação em Hardware Real):**
+  - Nome definitivo (**Leitor Inteligente**) aplicado em `AndroidManifest.xml` e `Info.plist`, ícone adaptativo Android vetorial (`mipmap-anydpi-v26`, livro com fita vermelha `#B83A2D` e ponta de S Pen `#D4A359` sobre nogueira `#5B3A29`) + ícones PNG legados e `AppIcon` iOS opaco em todas as resoluções.
+  - *Splash screen* nativa `#F3ECE1` sem flash branco em Android (`values`, `values-night`, `values-v31` e `launch_background.xml`) e iOS (`LaunchScreen.storyboard` + `LaunchImage.imageset`).
+  - Configuração de assinatura release via `android/key.properties` ([key.properties.example](android/key.properties.example), `.gitignore` para `.jks`/`.keystore`), regras R8/ProGuard em [proguard-rules.pro](android/app/proguard-rules.pro) com `isMinifyEnabled = true` e `isShrinkResources = true` no `build.gradle.kts`, e roteiro [CHECKLIST_TESTE_DISPOSITIVO.md](docs/CHECKLIST_TESTE_DISPOSITIVO.md).
 
 ---
 
-## Reta Final para Uso em Dispositivo (Nível 12 — Planejado)
-
-- **Nível 12 — Identidade Visual, APK Release Assinado & Validação em Hardware Real:** nome definitivo (**Leitor Inteligente**), ícone adaptativo Android + `AppIcon` iOS, *splash screen* nativa (`#F3ECE1`), configuração de assinatura de release via `android/key.properties` + ProGuard/R8, geração de `flutter build apk --release` e roteiro `docs/CHECKLIST_TESTE_DISPOSITIVO.md`.
-
----
-
-## Validação Local (Windows / macOS / Linux)
+## Validação e Build Local (Windows / macOS / Linux)
 
 ```powershell
 flutter clean
@@ -94,4 +93,5 @@ flutter pub get
 dart run build_runner build --delete-conflicting-outputs
 flutter analyze --no-fatal-infos
 flutter test -j 4
+flutter build apk --release
 ```
