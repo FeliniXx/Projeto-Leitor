@@ -602,6 +602,38 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     );
   }
 
+  /// Soft-deletes a book locally (`deletedAt` tombstone), clears its local PDF
+  /// path reference, and enqueues a compacted `delete` delta for cloud sync.
+  Future<void> softDeleteBook(String bookId) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await transaction(() async {
+      final existing = await (select(books)..where((t) => t.id.equals(bookId)))
+          .getSingleOrNull();
+      if (existing == null) return;
+
+      await (update(books)..where((t) => t.id.equals(bookId))).write(
+        BooksCompanion(
+          deletedAt: Value(now),
+          updatedAt: Value(now),
+          localPdfPath: const Value(null),
+          isDownloaded: const Value(false),
+        ),
+      );
+
+      await _enqueueSync(
+        entityType: 'book',
+        entityId: bookId,
+        operation: 'delete',
+        payload: {
+          'id': bookId,
+          'deleted_at': now,
+          'updated_at': now,
+        },
+        nowMs: now,
+      );
+    });
+  }
+
   /// Lists downloaded active books sorted oldest-read first for LRU cache eviction.
   Future<List<BookWithProgress>> listDownloadedBooksLeastRecentlyRead() async {
     final query = select(books).join([

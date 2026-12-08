@@ -19,7 +19,7 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 
 ---
 
-## Status Atual — Níveis 0A a 12 (Concluídos)
+## Status Atual — Níveis 0A a 13 (Concluídos)
 
 - **Nível 0A & 0B (Fundação Offline-First):**
   - Drift (SQLite) + triggers **FTS5** (`document_chunks_fts`) + fila `sync_queue_entries` com compactação por `(entity_type, entity_id)`.
@@ -82,6 +82,10 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
   - Nome definitivo (**Leitor Inteligente**) aplicado em `AndroidManifest.xml` e `Info.plist`, ícone adaptativo Android vetorial (`mipmap-anydpi-v26`, livro com fita vermelha `#B83A2D` e ponta de S Pen `#D4A359` sobre nogueira `#5B3A29`) + ícones PNG legados e `AppIcon` iOS opaco em todas as resoluções.
   - *Splash screen* nativa `#F3ECE1` sem flash branco em Android (`values`, `values-night`, `values-v31` e `launch_background.xml`) e iOS (`LaunchScreen.storyboard` + `LaunchImage.imageset`).
   - Configuração de assinatura release via `android/key.properties` ([key.properties.example](android/key.properties.example), `.gitignore` para `.jks`/`.keystore`), regras R8/ProGuard em [proguard-rules.pro](android/app/proguard-rules.pro) com `isMinifyEnabled = true` e `isShrinkResources = true` no `build.gradle.kts`, e roteiro [CHECKLIST_TESTE_DISPOSITIVO.md](docs/CHECKLIST_TESTE_DISPOSITIVO.md).
+- **Nível 13 (Endurecimento Multi-Dispositivo, Ações na Estante & Segurança):**
+  - Identificador único persistente por instalação (`DeviceIdStore` / `FileDeviceIdStore` em `device_id.txt`) integrado ao `SyncEngine` via `deviceIdResolver`, eliminando a colisão `'local-device'` entre aparelhos.
+  - Persistência cifrada em Keystore/Keychain para `VoiceCloneConfig` (`SecureSecretStore` em `MethodChannelSecureTokenStore`), alinhamento do redirect URI `com.projetoleitor.app:/oauth2redirect` nos três provedores OAuth e suporte opcional ao `GeminiLlmClient` via `--dart-define=GEMINI_API_KEY`.
+  - Menu completo de organização por livro (`BookActionsSheet` em `BookBlockCard`: **Favorito**, **Para Ler**, **Série/Volume & Idioma TTS**, **Offload local** e **Remover da estante** com `softDeleteBook` + tombstone), além do acesso direto ao modo **Tela Dividida** (`SplitBookReaderScreen`) pela barra superior da estante e pelo menu do livro.
 
 ---
 

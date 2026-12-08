@@ -1,0 +1,362 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../app/di/core_providers.dart';
+import '../../../../core/database/daos/books_dao.dart';
+
+/// Bottom sheet exposing per-book organization controls (`isFavorite`,
+/// `isToRead`, series/volume, preferred TTS language), split-screen opening,
+/// local PDF offloading, and soft deletion without requiring `pdfrx`.
+class BookActionsSheet extends ConsumerStatefulWidget {
+  const BookActionsSheet({
+    super.key,
+    required this.item,
+    this.onOpenInSplitScreen,
+    this.onOffloadBook,
+  });
+
+  final BookWithProgress item;
+  final ValueChanged<BookWithProgress>? onOpenInSplitScreen;
+  final Future<void> Function(BookWithProgress item)? onOffloadBook;
+
+  @override
+  ConsumerState<BookActionsSheet> createState() => _BookActionsSheetState();
+}
+
+class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
+  late bool _isFavorite = widget.item.book.isFavorite;
+  late bool _isToRead = widget.item.book.isToRead;
+  late String? _seriesName = widget.item.book.seriesName;
+  late int? _seriesIndex = widget.item.book.seriesIndex;
+  late String? _preferredTtsLang = widget.item.book.preferredTtsLanguage;
+  bool _busy = false;
+
+  Future<void> _toggleFavorite(bool value) async {
+    setState(() => _isFavorite = value);
+    await ref.read(booksDaoProvider).updateBookOrganization(
+          bookId: widget.item.book.id,
+          isFavorite: value,
+        );
+  }
+
+  Future<void> _toggleToRead(bool value) async {
+    setState(() => _isToRead = value);
+    await ref.read(booksDaoProvider).updateBookOrganization(
+          bookId: widget.item.book.id,
+          isToRead: value,
+        );
+  }
+
+  Future<void> _editSeriesAndLanguage() async {
+    final result = await showDialog<_SeriesLanguageEditResult>(
+      context: context,
+      builder: (_) => _SeriesLanguageDialog(
+        initialSeriesName: _seriesName,
+        initialSeriesIndex: _seriesIndex,
+        initialTtsLanguage: _preferredTtsLang,
+      ),
+    );
+
+    if (result != null && mounted) {
+      await ref.read(booksDaoProvider).updateBookOrganization(
+            bookId: widget.item.book.id,
+            seriesName: result.seriesName,
+            clearSeries: result.seriesName == null,
+            seriesIndex: result.seriesIndex,
+            preferredTtsLanguage: result.preferredTtsLanguage,
+            clearPreferredTtsLanguage: result.preferredTtsLanguage == null,
+          );
+      if (mounted) {
+        setState(() {
+          _seriesName = result.seriesName;
+          _seriesIndex = result.seriesName == null ? null : result.seriesIndex;
+          _preferredTtsLang = result.preferredTtsLanguage;
+        });
+      }
+    }
+  }
+
+  Future<void> _handleOffload() async {
+    final handler = widget.onOffloadBook;
+    if (handler == null || _busy) return;
+
+    final openIds = ref.read(openReaderBooksProvider);
+    if (openIds.contains(widget.item.book.id)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Feche este livro no leitor antes de descarregá-lo.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      await handler(widget.item);
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _handleDelete() async {
+    if (_busy) return;
+    final openIds = ref.read(openReaderBooksProvider);
+    if (openIds.contains(widget.item.book.id)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Feche este livro no leitor antes de removê-lo.'),
+        ),
+      );
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remover da estante?'),
+        content: Text(
+          'O livro "${widget.item.book.title}" será removido desta estante '
+          '(com tombstone registrado para sincronização em nuvem).',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const ValueKey('confirm-delete-book'),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Remover'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      setState(() => _busy = true);
+      await ref.read(booksDaoProvider).softDeleteBook(widget.item.book.id);
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final book = widget.item.book;
+    final currentPage = widget.item.progress?.currentPage ?? 1;
+    final seriesLabel = _seriesName == null
+        ? 'Definir série, volume ou idioma TTS'
+        : _seriesIndex != null
+            ? 'Série: $_seriesName • Vol. $_seriesIndex'
+            : 'Série: $_seriesName';
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                book.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${book.author ?? 'Autor desconhecido'} • '
+                'p. $currentPage/${book.pageCount > 0 ? book.pageCount : '?'} • '
+                '${book.isDownloaded ? 'PDF offline' : 'Somente nuvem/offloaded'}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: 12),
+              const Divider(height: 1),
+              SwitchListTile(
+                key: const ValueKey('action-toggle-favorite'),
+                secondary: const Icon(Icons.star_outline_rounded),
+                title: const Text('Favorito'),
+                value: _isFavorite,
+                onChanged: _busy ? null : (v) => unawaited(_toggleFavorite(v)),
+              ),
+              SwitchListTile(
+                key: const ValueKey('action-toggle-to-read'),
+                secondary: const Icon(Icons.bookmark_add_outlined),
+                title: const Text('Lista Para Ler'),
+                value: _isToRead,
+                onChanged: _busy ? null : (v) => unawaited(_toggleToRead(v)),
+              ),
+              ListTile(
+                key: const ValueKey('action-edit-series'),
+                leading: const Icon(Icons.collections_bookmark_outlined),
+                title: const Text('Série, Volume & Idioma TTS'),
+                subtitle: Text(
+                  _preferredTtsLang == null
+                      ? seriesLabel
+                      : '$seriesLabel • TTS: $_preferredTtsLang',
+                ),
+                trailing: const Icon(Icons.edit_outlined, size: 18),
+                onTap: _busy ? null : () => unawaited(_editSeriesAndLanguage()),
+              ),
+              if (widget.onOpenInSplitScreen != null && book.isDownloaded)
+                ListTile(
+                  key: const ValueKey('action-open-split'),
+                  leading: const Icon(Icons.vertical_split_outlined),
+                  title: const Text('Abrir em Tela Dividida'),
+                  subtitle: const Text(
+                    'Comparar com outro livro ou capítulo lado a lado',
+                  ),
+                  onTap: _busy
+                      ? null
+                      : () {
+                          Navigator.of(context).pop();
+                          widget.onOpenInSplitScreen!(widget.item);
+                        },
+                ),
+              if (book.isDownloaded && widget.onOffloadBook != null)
+                ListTile(
+                  key: const ValueKey('action-offload-pdf'),
+                  leading: const Icon(Icons.sd_storage_outlined),
+                  title: const Text('Descarregar PDF local (liberar espaço)'),
+                  subtitle: const Text(
+                    'Mantém capa, progresso, marcadores e anotações S Pen',
+                  ),
+                  onTap: _busy ? null : () => unawaited(_handleOffload()),
+                ),
+              const Divider(height: 1),
+              ListTile(
+                key: const ValueKey('action-delete-book'),
+                leading: Icon(Icons.delete_outline, color: Colors.red.shade700),
+                title: Text(
+                  'Remover da estante',
+                  style: TextStyle(color: Colors.red.shade700),
+                ),
+                onTap: _busy ? null : () => unawaited(_handleDelete()),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SeriesLanguageEditResult {
+  const _SeriesLanguageEditResult({
+    this.seriesName,
+    this.seriesIndex,
+    this.preferredTtsLanguage,
+  });
+
+  final String? seriesName;
+  final int? seriesIndex;
+  final String? preferredTtsLanguage;
+}
+
+class _SeriesLanguageDialog extends StatefulWidget {
+  const _SeriesLanguageDialog({
+    this.initialSeriesName,
+    this.initialSeriesIndex,
+    this.initialTtsLanguage,
+  });
+
+  final String? initialSeriesName;
+  final int? initialSeriesIndex;
+  final String? initialTtsLanguage;
+
+  @override
+  State<_SeriesLanguageDialog> createState() => _SeriesLanguageDialogState();
+}
+
+class _SeriesLanguageDialogState extends State<_SeriesLanguageDialog> {
+  late final TextEditingController _seriesCtrl =
+      TextEditingController(text: widget.initialSeriesName ?? '');
+  late final TextEditingController _indexCtrl = TextEditingController(
+    text: widget.initialSeriesIndex?.toString() ?? '',
+  );
+  late final TextEditingController _langCtrl =
+      TextEditingController(text: widget.initialTtsLanguage ?? '');
+
+  @override
+  void dispose() {
+    _seriesCtrl.dispose();
+    _indexCtrl.dispose();
+    _langCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Série, Volume & Idioma TTS'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const ValueKey('field-series-name'),
+            controller: _seriesCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Nome da série / coleção',
+              hintText: 'Ex.: Crônicas de Duna',
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('field-series-index'),
+            controller: _indexCtrl,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Volume (número)',
+              hintText: 'Ex.: 1',
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('field-tts-lang'),
+            controller: _langCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Idioma preferido do TTS',
+              hintText: 'Ex.: pt-BR, en-US',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          key: const ValueKey('btn-save-book-org'),
+          onPressed: () {
+            final rawSeries = _seriesCtrl.text.trim();
+            final rawIndex = int.tryParse(_indexCtrl.text.trim());
+            final rawLang = _langCtrl.text.trim();
+            Navigator.of(context).pop(
+              _SeriesLanguageEditResult(
+                seriesName: rawSeries.isEmpty ? null : rawSeries,
+                seriesIndex: rawSeries.isEmpty ? null : rawIndex,
+                preferredTtsLanguage: rawLang.isEmpty ? null : rawLang,
+              ),
+            );
+          },
+          child: const Text('Salvar'),
+        ),
+      ],
+    );
+  }
+}

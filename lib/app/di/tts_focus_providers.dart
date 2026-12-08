@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/network/secure_token_store.dart';
 import '../../core/platform/focus_mode_bridge.dart';
 import '../../features/focus_mode/domain/focus_session_controller.dart';
 import '../../features/tts_audio/domain/tts_orchestrator.dart';
@@ -13,8 +15,7 @@ import '../../features/tts_audio/domain/tts_ports.dart';
 import 'database_providers.dart';
 import 'sync_providers.dart';
 
-/// Cloned-voice credentials kept in memory until a secure credential store
-/// entry is configured by the user.
+/// Cloned-voice credentials persisted encrypted in Keystore / Keychain.
 class VoiceCloneConfig {
   const VoiceCloneConfig({required this.apiKey, required this.voiceId});
   final String apiKey;
@@ -22,10 +23,65 @@ class VoiceCloneConfig {
 }
 
 class VoiceCloneConfigNotifier extends Notifier<VoiceCloneConfig?> {
-  @override
-  VoiceCloneConfig? build() => null;
+  static const _secretKey = 'voice_clone_config';
+  bool _hydrated = false;
+  bool _userModified = false;
 
-  void set(VoiceCloneConfig? config) => state = config;
+  @override
+  VoiceCloneConfig? build() {
+    if (!_hydrated) {
+      _hydrated = true;
+      unawaited(_hydrate());
+    }
+    return null;
+  }
+
+  Future<void> _hydrate() async {
+    try {
+      final store = ref.read(secureTokenStoreProvider);
+      if (store is! SecureSecretStore) return;
+      final secretStore = store as SecureSecretStore;
+      final raw = await secretStore.readSecret(_secretKey);
+      if (!ref.mounted || _userModified || raw == null || raw.trim().isEmpty) {
+        return;
+      }
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final apiKey = (decoded['api_key'] as String?)?.trim() ?? '';
+      final voiceId = (decoded['voice_id'] as String?)?.trim() ?? '';
+      if (apiKey.isNotEmpty && voiceId.isNotEmpty) {
+        state = VoiceCloneConfig(apiKey: apiKey, voiceId: voiceId);
+      }
+    } catch (_) {
+      // Never block cold start when secure storage is unavailable or corrupt.
+    }
+  }
+
+  void set(VoiceCloneConfig? config) {
+    _userModified = true;
+    state = config;
+    unawaited(_persist(config));
+  }
+
+  Future<void> _persist(VoiceCloneConfig? config) async {
+    try {
+      final store = ref.read(secureTokenStoreProvider);
+      if (store is! SecureSecretStore) return;
+      final secretStore = store as SecureSecretStore;
+      if (config == null) {
+        await secretStore.deleteSecret(_secretKey);
+      } else {
+        await secretStore.writeSecret(
+          _secretKey,
+          jsonEncode({
+            'api_key': config.apiKey,
+            'voice_id': config.voiceId,
+          }),
+        );
+      }
+    } catch (_) {
+      // Keep UI responsive even if secure storage write fails on test hosts.
+    }
+  }
 }
 
 final voiceCloneConfigProvider =

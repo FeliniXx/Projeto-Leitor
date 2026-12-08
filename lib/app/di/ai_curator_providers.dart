@@ -7,11 +7,23 @@ import '../../features/ai_indexing/domain/llm_client.dart';
 import '../../features/curator_search/domain/hybrid_search_engine.dart';
 import 'database_providers.dart';
 
+/// Optional build-time Gemini API key (`--dart-define=GEMINI_API_KEY=...`).
+const String kGeminiApiKey =
+    String.fromEnvironment('GEMINI_API_KEY', defaultValue: '');
+const String kGeminiModel =
+    String.fromEnvironment('GEMINI_MODEL', defaultValue: 'gemini-2.5-flash');
+
+final geminiApiKeyProvider = Provider<String>((ref) => kGeminiApiKey);
+
 final embeddingProvider = Provider<EmbeddingProvider>((ref) {
   return const LocalSemanticEmbeddingProvider();
 });
 
 final llmClientProvider = Provider<LlmClient>((ref) {
+  final apiKey = ref.watch(geminiApiKeyProvider).trim();
+  if (apiKey.isNotEmpty) {
+    return GeminiLlmClient(apiKey: apiKey, model: kGeminiModel);
+  }
   return const OfflineCuratorLlmClient();
 });
 

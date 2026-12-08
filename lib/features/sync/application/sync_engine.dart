@@ -64,7 +64,8 @@ class SyncBackoffPolicy {
 class SyncEngine {
   SyncEngine({
     required SyncDao syncDao,
-    required String deviceId,
+    String? deviceId,
+    Future<String> Function()? deviceIdResolver,
     CloudStorageProvider? Function()? providerResolver,
     Future<bool> Function()? isOnline,
     Future<bool> Function()? isUnmeteredConnection,
@@ -72,8 +73,13 @@ class SyncEngine {
     bool Function()? isWifiOnlyEnabled,
     SyncBackoffPolicy backoff = const SyncBackoffPolicy(),
     DateTime Function()? now,
-  })  : _syncDao = syncDao,
-        _deviceId = deviceId,
+  })  : assert(
+          deviceId != null || deviceIdResolver != null,
+          'Provide deviceId or deviceIdResolver',
+        ),
+        _syncDao = syncDao,
+        _staticDeviceId = deviceId,
+        _deviceIdResolver = deviceIdResolver,
         _providerResolver = providerResolver ?? (() => null),
         _isOnline = isOnline ?? (() async => true),
         _isUnmeteredConnection = isUnmeteredConnection ?? (() async => true),
@@ -83,7 +89,8 @@ class SyncEngine {
         _now = now ?? DateTime.now;
 
   final SyncDao _syncDao;
-  final String _deviceId;
+  final String? _staticDeviceId;
+  final Future<String> Function()? _deviceIdResolver;
   final CloudStorageProvider? Function() _providerResolver;
   final Future<bool> Function() _isOnline;
   final Future<bool> Function() _isUnmeteredConnection;
@@ -91,6 +98,13 @@ class SyncEngine {
   final bool Function() _isWifiOnlyEnabled;
   final SyncBackoffPolicy _backoff;
   final DateTime Function() _now;
+
+  Future<String> _resolveDeviceId() async {
+    if (_deviceIdResolver != null) {
+      return _deviceIdResolver();
+    }
+    return _staticDeviceId!;
+  }
 
   final StreamController<SyncState> _controller =
       StreamController<SyncState>.broadcast();
@@ -179,16 +193,18 @@ class SyncEngine {
     var mergedCount = 0;
 
     try {
+      final activeDeviceId = await _resolveDeviceId();
+
       // 1. PUSH local pending queue entries as a compact delta file.
       if (pending.isNotEmpty) {
         final nowMs = _now().millisecondsSinceEpoch;
         final bundle = await _syncDao.exportDeltaBundle(
-          deviceId: _deviceId,
+          deviceId: activeDeviceId,
           entries: pending,
           createdAtMs: nowMs,
         );
         if (!bundle.isEmpty) {
-          final safeDevice = CloudPathSanitizer.sanitizeDeviceId(_deviceId);
+          final safeDevice = CloudPathSanitizer.sanitizeDeviceId(activeDeviceId);
           final remoteName = 'deltas/delta_${safeDevice}_$nowMs.sync.json';
           await provider.uploadFile(
             remoteName: remoteName,
@@ -218,7 +234,7 @@ class SyncEngine {
           // Ignore incomplete/corrupt remote delta without blocking valid files.
           continue;
         }
-        if (bundle.deviceId != _deviceId) {
+        if (bundle.deviceId != activeDeviceId) {
           final report = await _syncDao.applyRemoteDeltaBundle(bundle);
           mergedCount += report.totalMerged;
         }

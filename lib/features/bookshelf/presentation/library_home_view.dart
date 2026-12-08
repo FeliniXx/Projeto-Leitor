@@ -12,6 +12,7 @@ import '../../settings/presentation/settings_screen.dart';
 import '../domain/library_filter_state.dart';
 import 'library_entrance_screen.dart';
 import 'reading_desk_view.dart';
+import 'widgets/book_actions_sheet.dart';
 import 'widgets/book_block_card.dart';
 import 'widgets/library_filter_sheet.dart';
 import 'widgets/wood_shelf_surface.dart';
@@ -31,6 +32,9 @@ class LibraryHomeView extends ConsumerStatefulWidget {
     this.onOpenFocusMode,
     this.onOpenCloudSync,
     this.onOpenCuratorCustomization,
+    this.onOpenSplitWorkspace,
+    this.onOpenBookInSplit,
+    this.onOffloadBook,
     this.onImportPdf,
     this.isImporting = false,
   });
@@ -40,6 +44,9 @@ class LibraryHomeView extends ConsumerStatefulWidget {
   final VoidCallback? onOpenFocusMode;
   final VoidCallback? onOpenCloudSync;
   final VoidCallback? onOpenCuratorCustomization;
+  final VoidCallback? onOpenSplitWorkspace;
+  final ValueChanged<BookWithProgress>? onOpenBookInSplit;
+  final Future<void> Function(BookWithProgress item)? onOffloadBook;
   final VoidCallback? onImportPdf;
   final bool isImporting;
 
@@ -149,6 +156,20 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
     );
   }
 
+  void _openBookActions(BookWithProgress item) {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => BookActionsSheet(
+          item: item,
+          onOpenInSplitScreen: widget.onOpenBookInSplit,
+          onOffloadBook: widget.onOffloadBook,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(appSettingsProvider);
@@ -193,6 +214,13 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
                 icon: const Icon(Icons.auto_awesome),
                 onPressed: () => widget.onOpenSemanticSearch?.call(null),
               ),
+              if (widget.onOpenSplitWorkspace != null)
+                IconButton(
+                  key: const ValueKey('split-reader-button'),
+                  tooltip: 'Leitura em Tela Dividida',
+                  icon: const Icon(Icons.vertical_split_outlined),
+                  onPressed: widget.onOpenSplitWorkspace,
+                ),
               IconButton(
                 tooltip: 'Modo Foco (Pomodoro)',
                 icon: const Icon(Icons.timer_outlined),
@@ -284,6 +312,7 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
                             return BookBlockCard(
                               group: groups[index],
                               onBookTap: widget.onOpenBook,
+                              onBookActions: _openBookActions,
                             );
                           },
                         ),

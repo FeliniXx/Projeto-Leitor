@@ -6,6 +6,7 @@ import '../../core/network/network_probe.dart';
 import '../../core/network/oauth2_pkce_client.dart';
 import '../../core/network/oauth_browser_launcher.dart';
 import '../../core/network/secure_token_store.dart';
+import '../../core/storage/device_id_store.dart';
 import '../../features/sync/application/sync_engine.dart';
 import '../../features/sync/data/cloud_http_client.dart';
 import '../../features/sync/data/dropbox_provider.dart';
@@ -118,6 +119,10 @@ final cloudStorageProvider = Provider<CloudStorageProvider?>((ref) {
   }
 });
 
+final deviceIdStoreProvider = Provider<DeviceIdStore>((ref) {
+  return FileDeviceIdStore();
+});
+
 final pendingCloudSyncCountProvider = StreamProvider<int>((ref) {
   return ref.watch(syncDaoProvider).watchPendingCloudCount();
 });
@@ -125,7 +130,7 @@ final pendingCloudSyncCountProvider = StreamProvider<int>((ref) {
 final syncEngineProvider = Provider<SyncEngine>((ref) {
   final engine = SyncEngine(
     syncDao: ref.watch(syncDaoProvider),
-    deviceId: 'local-device',
+    deviceIdResolver: () => ref.read(deviceIdStoreProvider).getOrCreateDeviceId(),
     providerResolver: () => ref.read(cloudStorageProvider),
     isOnline: ref.watch(networkProbeProvider),
     isUnmeteredConnection: () =>

@@ -63,18 +63,28 @@ abstract class SecureTokenStore {
   Future<void> delete(String providerId);
 }
 
+/// Generic encrypted key-value store for non-OAuth secrets (e.g. VoiceClone API key).
+abstract class SecureSecretStore {
+  Future<String?> readSecret(String key);
+  Future<void> writeSecret(String key, String value);
+  Future<void> deleteSecret(String key);
+}
+
 /// Platform MethodChannel (`projeto_leitor/secure_storage`) delegating to
 /// Android Keystore AES-GCM and iOS Keychain, with an in-memory fallback when
 /// running without native plugins (e.g. desktop / tests).
-class MethodChannelSecureTokenStore implements SecureTokenStore {
+class MethodChannelSecureTokenStore
+    implements SecureTokenStore, SecureSecretStore {
   MethodChannelSecureTokenStore({MethodChannel? channel})
       : _channel =
             channel ?? const MethodChannel(PlatformChannels.secureStorage);
 
   final MethodChannel _channel;
   final Map<String, OAuthTokenSet> _fallback = {};
+  final Map<String, String> _rawFallback = {};
 
   String _keyFor(String providerId) => 'oauth_tokens_$providerId';
+  String _secretKeyFor(String key) => 'secret_$key';
 
   @override
   Future<OAuthTokenSet?> read(String providerId) async {
@@ -112,11 +122,48 @@ class MethodChannelSecureTokenStore implements SecureTokenStore {
       _fallback.remove(providerId);
     }
   }
+
+  @override
+  Future<String?> readSecret(String key) async {
+    try {
+      return await _channel.invokeMethod<String>(
+        'read',
+        {'key': _secretKeyFor(key)},
+      );
+    } on MissingPluginException {
+      return _rawFallback[key];
+    }
+  }
+
+  @override
+  Future<void> writeSecret(String key, String value) async {
+    try {
+      await _channel.invokeMethod<void>(
+        'write',
+        {'key': _secretKeyFor(key), 'value': value},
+      );
+    } on MissingPluginException {
+      _rawFallback[key] = value;
+    }
+  }
+
+  @override
+  Future<void> deleteSecret(String key) async {
+    try {
+      await _channel.invokeMethod<void>(
+        'delete',
+        {'key': _secretKeyFor(key)},
+      );
+    } on MissingPluginException {
+      _rawFallback.remove(key);
+    }
+  }
 }
 
 /// Pure in-memory token store for deterministic unit & integration tests.
-class InMemorySecureTokenStore implements SecureTokenStore {
+class InMemorySecureTokenStore implements SecureTokenStore, SecureSecretStore {
   final Map<String, OAuthTokenSet> _store = {};
+  final Map<String, String> _secrets = {};
 
   @override
   Future<OAuthTokenSet?> read(String providerId) async => _store[providerId];
@@ -129,5 +176,18 @@ class InMemorySecureTokenStore implements SecureTokenStore {
   @override
   Future<void> delete(String providerId) async {
     _store.remove(providerId);
+  }
+
+  @override
+  Future<String?> readSecret(String key) async => _secrets[key];
+
+  @override
+  Future<void> writeSecret(String key, String value) async {
+    _secrets[key] = value;
+  }
+
+  @override
+  Future<void> deleteSecret(String key) async {
+    _secrets.remove(key);
   }
 }

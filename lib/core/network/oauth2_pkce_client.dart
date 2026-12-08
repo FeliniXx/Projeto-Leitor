@@ -74,7 +74,7 @@ class OAuth2ProviderConfig {
 
   factory OAuth2ProviderConfig.oneDrive({
     required String clientId,
-    String redirectUri = 'com.projetoleitor://oauth2redirect/onedrive',
+    String redirectUri = 'com.projetoleitor.app:/oauth2redirect',
   }) {
     return OAuth2ProviderConfig(
       providerId: 'onedrive',
@@ -92,7 +92,7 @@ class OAuth2ProviderConfig {
 
   factory OAuth2ProviderConfig.dropbox({
     required String clientId,
-    String redirectUri = 'com.projetoleitor://oauth2redirect/dropbox',
+    String redirectUri = 'com.projetoleitor.app:/oauth2redirect',
   }) {
     return OAuth2ProviderConfig(
       providerId: 'dropbox',

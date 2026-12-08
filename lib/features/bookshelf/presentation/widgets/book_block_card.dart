@@ -18,11 +18,13 @@ class BookBlockCard extends StatefulWidget {
     super.key,
     required this.group,
     required this.onBookTap,
+    this.onBookActions,
     this.initiallyExpanded = false,
   });
 
   final BookshelfGroup group;
   final ValueChanged<BookWithProgress> onBookTap;
+  final ValueChanged<BookWithProgress>? onBookActions;
   final bool initiallyExpanded;
 
   @override
@@ -160,6 +162,7 @@ class _BookBlockCardState extends State<BookBlockCard> {
                       books: books,
                       coverCacheWidthPx: _coverCacheWidthPx,
                       onBookTap: widget.onBookTap,
+                      onBookActions: widget.onBookActions,
                     ),
                   )
                 : RepaintBoundary(
@@ -308,11 +311,13 @@ class _ExpandedCoverShelf extends StatelessWidget {
     required this.books,
     required this.coverCacheWidthPx,
     required this.onBookTap,
+    this.onBookActions,
   });
 
   final List<BookWithProgress> books;
   final int coverCacheWidthPx;
   final ValueChanged<BookWithProgress> onBookTap;
+  final ValueChanged<BookWithProgress>? onBookActions;
 
   @override
   Widget build(BuildContext context) {
@@ -327,6 +332,7 @@ class _ExpandedCoverShelf extends StatelessWidget {
               item: item,
               coverCacheWidthPx: coverCacheWidthPx,
               onTap: () => onBookTap(item),
+              onActions: onBookActions == null ? null : () => onBookActions!(item),
             ),
         ],
       ),
@@ -339,11 +345,13 @@ class _BookFrontCoverTile extends StatelessWidget {
     required this.item,
     required this.coverCacheWidthPx,
     required this.onTap,
+    this.onActions,
   });
 
   final BookWithProgress item;
   final int coverCacheWidthPx;
   final VoidCallback onTap;
+  final VoidCallback? onActions;
 
   @override
   Widget build(BuildContext context) {
@@ -357,6 +365,7 @@ class _BookFrontCoverTile extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      onLongPress: onActions,
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
         width: 118,
@@ -382,6 +391,40 @@ class _BookFrontCoverTile extends StatelessWidget {
                   clipBehavior: Clip.antiAlias,
                   child: _buildCoverImage(),
                 ),
+                if (item.book.isFavorite || !item.book.isDownloaded)
+                  Positioned(
+                    top: 6,
+                    left: 6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.58),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (item.book.isFavorite)
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 13,
+                              color: Colors.amber,
+                            ),
+                          if (!item.book.isDownloaded) ...[
+                            if (item.book.isFavorite) const SizedBox(width: 2),
+                            const Icon(
+                              Icons.cloud_outlined,
+                              size: 13,
+                              color: Colors.white,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                 if (isActive)
                   const Positioned(
                     top: -4,
@@ -407,14 +450,33 @@ class _BookFrontCoverTile extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 5),
-            Text(
-              item.book.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: AppPalettes.inkPrimary,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    item.book.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                          color: AppPalettes.inkPrimary,
+                        ),
                   ),
+                ),
+                if (onActions != null)
+                  IconButton(
+                    key: ValueKey('book-actions-${item.book.id}'),
+                    tooltip: 'Opções do livro',
+                    onPressed: onActions,
+                    icon: const Icon(Icons.more_vert, size: 16),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 24,
+                      minHeight: 24,
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(height: 2),
             Text(
