@@ -7,6 +7,7 @@ import '../../core/network/oauth2_pkce_client.dart';
 import '../../core/network/oauth_browser_launcher.dart';
 import '../../core/network/secure_token_store.dart';
 import '../../core/storage/device_id_store.dart';
+import '../../features/sync/application/cloud_pdf_transfer_service.dart';
 import '../../features/sync/application/sync_engine.dart';
 import '../../features/sync/data/cloud_http_client.dart';
 import '../../features/sync/data/dropbox_provider.dart';
@@ -144,6 +145,25 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
 
 final syncStateProvider = StreamProvider<SyncState>((ref) {
   return ref.watch(syncEngineProvider).states;
+});
+
+final cloudPdfTransferServiceProvider = Provider<CloudPdfTransferService>((ref) {
+  final service = CloudPdfTransferService(
+    booksDao: ref.watch(booksDaoProvider),
+    fileVault: ref.watch(fileVaultProvider),
+    providerResolver: () => ref.read(cloudStorageProvider),
+    isOnline: ref.watch(networkProbeProvider),
+    isUnmeteredConnection: () =>
+        ref.read(networkMeteredCheckerProvider).isUnmeteredOrWifi(),
+    isWifiOnlyEnabled: () => ref.read(appSettingsProvider).autoSyncOnWifiOnly,
+  );
+  ref.onDispose(() => unawaited(service.dispose()));
+  return service;
+});
+
+final pdfTransferStatesProvider =
+    StreamProvider<Map<String, PdfTransferState>>((ref) {
+  return ref.watch(cloudPdfTransferServiceProvider).states;
 });
 
 enum CloudSyncAuthOutcome {

@@ -602,6 +602,37 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     );
   }
 
+  /// Records the remote cloud backup metadata (`cloudProvider`, `cloudFileId`)
+  /// after an upload/deduplication completes without emitting delta churn.
+  Future<void> updateCloudBackupInfo({
+    required String bookId,
+    required String cloudProvider,
+    required String cloudFileId,
+  }) async {
+    await (update(books)..where((t) => t.id.equals(bookId))).write(
+      BooksCompanion(
+        cloudProvider: Value(cloudProvider),
+        cloudFileId: Value(cloudFileId),
+      ),
+    );
+  }
+
+  /// Lists active downloaded local books not yet backed up on [providerId].
+  Future<List<Book>> listBooksPendingCloudUpload({
+    required String providerId,
+  }) {
+    return (select(books)
+          ..where(
+            (t) =>
+                t.deletedAt.isNull() &
+                t.isDownloaded.equals(true) &
+                t.localPdfPath.isNotNull() &
+                (t.cloudFileId.isNull() | t.cloudProvider.equals(providerId).not()),
+          )
+          ..orderBy([(t) => OrderingTerm.asc(t.addedAt)]))
+        .get();
+  }
+
   /// Soft-deletes a book locally (`deletedAt` tombstone), clears its local PDF
   /// path reference, and enqueues a compacted `delete` delta for cloud sync.
   Future<void> softDeleteBook(String bookId) async {

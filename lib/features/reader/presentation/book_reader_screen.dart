@@ -10,6 +10,7 @@ import '../../../app/theme/reading_themes.dart';
 import '../../../core/database/daos/books_dao.dart';
 import '../../annotations/data/pdfrx_text_line_adapter.dart';
 import '../../annotations/domain/text_line_index.dart';
+import '../../sync/application/cloud_pdf_transfer_service.dart';
 import '../../tts_audio/data/pdfrx_tts_content_loader.dart';
 import '../application/reader_controller.dart';
 import '../domain/chapter_progress_calculator.dart';
@@ -56,6 +57,10 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   PageController? _pageController;
   bool? _lastIsDoublePage;
   bool? _lastSplitMode;
+  String? _restoredPdfPath;
+  bool _downloadingPdf = false;
+  bool _waitingForWifi = false;
+  String? _downloadMessage;
 
   @override
   void initState() {
@@ -272,17 +277,87 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
     );
   }
 
+  Future<void> _downloadMissingPdf({required bool bypassWifiOnly}) async {
+    if (_downloadingPdf) return;
+    setState(() {
+      _downloadingPdf = true;
+      _waitingForWifi = false;
+      _downloadMessage = null;
+    });
+    try {
+      final res = await ref.read(cloudPdfTransferServiceProvider).downloadBookPdf(
+            widget.item.book.id,
+            bypassWifiOnly: bypassWifiOnly,
+          );
+      if (!mounted) return;
+      if (res.isSuccess && res.localPdfPath != null) {
+        setState(() {
+          _restoredPdfPath = res.localPdfPath;
+          _waitingForWifi = false;
+          _downloadMessage = res.message;
+        });
+      } else {
+        setState(() {
+          _waitingForWifi = res.outcome == CloudPdfTransferOutcome.waitingForWifi;
+          _downloadMessage = res.message;
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingPdf = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pdfPath = widget.item.book.localPdfPath;
+    final pdfPath = _restoredPdfPath ?? widget.item.book.localPdfPath;
 
     if (pdfPath == null || !File(pdfPath).existsSync()) {
       final missingBody = Center(
-        child: Text(
-          widget.item.book.isDownloaded
-              ? 'Arquivo PDF local não encontrado no dispositivo.'
-              : 'PDF descarregado para economizar espaço. Reimporte ou baixe novamente para ler.',
-          textAlign: TextAlign.center,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_download_outlined, size: 48),
+              const SizedBox(height: 12),
+              Text(
+                _downloadMessage ??
+                    (widget.item.book.isDownloaded
+                        ? 'Arquivo PDF local não encontrado no dispositivo.'
+                        : 'PDF descarregado para economizar espaço. Baixe da nuvem ou reimporte para ler.'),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                key: const ValueKey('btn-reader-download-pdf'),
+                onPressed: _downloadingPdf
+                    ? null
+                    : () => unawaited(_downloadMissingPdf(bypassWifiOnly: false)),
+                icon: _downloadingPdf
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.cloud_download_outlined),
+                label: const Text('Baixar PDF da nuvem'),
+              ),
+              if (_waitingForWifi) ...[
+                const SizedBox(height: 8),
+                TextButton(
+                  key: const ValueKey('btn-reader-download-mobile'),
+                  onPressed: _downloadingPdf
+                      ? null
+                      : () => unawaited(
+                            _downloadMissingPdf(bypassWifiOnly: true),
+                          ),
+                  child: const Text('Baixar usando dados móveis'),
+                ),
+              ],
+            ],
+          ),
         ),
       );
       if (widget.embedded) return missingBody;

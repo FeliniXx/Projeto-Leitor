@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/di/core_providers.dart';
 import '../../../../core/database/daos/books_dao.dart';
+import '../../../sync/application/cloud_pdf_transfer_service.dart';
 
 /// Bottom sheet exposing per-book organization controls (`isFavorite`,
 /// `isToRead`, series/volume, preferred TTS language), split-screen opening,
@@ -31,6 +32,9 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
   late String? _seriesName = widget.item.book.seriesName;
   late int? _seriesIndex = widget.item.book.seriesIndex;
   late String? _preferredTtsLang = widget.item.book.preferredTtsLanguage;
+  late bool _isDownloaded = widget.item.book.isDownloaded;
+  late String? _cloudProvider = widget.item.book.cloudProvider;
+  late String? _cloudFileId = widget.item.book.cloudFileId;
   bool _busy = false;
 
   Future<void> _toggleFavorite(bool value) async {
@@ -106,6 +110,84 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
     }
   }
 
+  Future<void> _handleDownloadCloudPdf({bool bypassWifiOnly = false}) async {
+    if (_busy) return;
+    final service = ref.read(cloudPdfTransferServiceProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      final res = await service.downloadBookPdf(
+        widget.item.book.id,
+        bypassWifiOnly: bypassWifiOnly,
+      );
+      if (res.isSuccess) {
+        if (mounted) {
+          setState(() => _isDownloaded = true);
+          Navigator.of(context).pop();
+        }
+        messenger.showSnackBar(SnackBar(content: Text(res.message)));
+        return;
+      }
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(res.message),
+          action: res.outcome == CloudPdfTransferOutcome.waitingForWifi
+              ? SnackBarAction(
+                  label: 'Usar dados móveis',
+                  onPressed: () => unawaited(
+                    service.downloadBookPdf(
+                      widget.item.book.id,
+                      bypassWifiOnly: true,
+                    ),
+                  ),
+                )
+              : null,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _handleUploadCloudPdf({bool bypassWifiOnly = false}) async {
+    if (_busy) return;
+    final service = ref.read(cloudPdfTransferServiceProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      final res = await service.uploadBookPdf(
+        widget.item.book.id,
+        bypassWifiOnly: bypassWifiOnly,
+      );
+      if (!mounted) return;
+      if (res.isSuccess) {
+        setState(() {
+          _cloudProvider = ref.read(activeCloudProviderTypeProvider)?.id ?? _cloudProvider;
+          _cloudFileId = res.remoteFileId ?? _cloudFileId;
+        });
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(res.message),
+          action: res.outcome == CloudPdfTransferOutcome.waitingForWifi
+              ? SnackBarAction(
+                  label: 'Usar dados móveis',
+                  onPressed: () => unawaited(
+                    service.uploadBookPdf(
+                      widget.item.book.id,
+                      bypassWifiOnly: true,
+                    ),
+                  ),
+                )
+              : null,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _handleDelete() async {
     if (_busy) return;
     final openIds = ref.read(openReaderBooksProvider);
@@ -154,6 +236,17 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
   @override
   Widget build(BuildContext context) {
     final book = widget.item.book;
+    final activeCloudType = ref.watch(activeCloudProviderTypeProvider);
+    final transferStates =
+        ref.watch(pdfTransferStatesProvider).asData?.value ?? const {};
+    final transferState = transferStates[book.id];
+    final isTransferring = _busy ||
+        transferState?.phase == PdfTransferPhase.uploading ||
+        transferState?.phase == PdfTransferPhase.downloading;
+    final isBackedUpOnActive = activeCloudType != null &&
+        _cloudProvider == activeCloudType.id &&
+        _cloudFileId != null;
+
     final currentPage = widget.item.progress?.currentPage ?? 1;
     final seriesLabel = _seriesName == null
         ? 'Definir série, volume ou idioma TTS'
@@ -181,7 +274,7 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
               Text(
                 '${book.author ?? 'Autor desconhecido'} • '
                 'p. $currentPage/${book.pageCount > 0 ? book.pageCount : '?'} • '
-                '${book.isDownloaded ? 'PDF offline' : 'Somente nuvem/offloaded'}',
+                '${_isDownloaded ? 'PDF offline' : 'Somente nuvem/offloaded'}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 12),
@@ -191,14 +284,16 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
                 secondary: const Icon(Icons.star_outline_rounded),
                 title: const Text('Favorito'),
                 value: _isFavorite,
-                onChanged: _busy ? null : (v) => unawaited(_toggleFavorite(v)),
+                onChanged:
+                    isTransferring ? null : (v) => unawaited(_toggleFavorite(v)),
               ),
               SwitchListTile(
                 key: const ValueKey('action-toggle-to-read'),
                 secondary: const Icon(Icons.bookmark_add_outlined),
                 title: const Text('Lista Para Ler'),
                 value: _isToRead,
-                onChanged: _busy ? null : (v) => unawaited(_toggleToRead(v)),
+                onChanged:
+                    isTransferring ? null : (v) => unawaited(_toggleToRead(v)),
               ),
               ListTile(
                 key: const ValueKey('action-edit-series'),
@@ -210,9 +305,61 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
                       : '$seriesLabel • TTS: $_preferredTtsLang',
                 ),
                 trailing: const Icon(Icons.edit_outlined, size: 18),
-                onTap: _busy ? null : () => unawaited(_editSeriesAndLanguage()),
+                onTap: isTransferring
+                    ? null
+                    : () => unawaited(_editSeriesAndLanguage()),
               ),
-              if (widget.onOpenInSplitScreen != null && book.isDownloaded)
+              if (!_isDownloaded)
+                ListTile(
+                  key: const ValueKey('action-download-pdf-cloud'),
+                  leading: const Icon(Icons.cloud_download_outlined),
+                  title: const Text('Baixar PDF da nuvem'),
+                  subtitle: Text(
+                    activeCloudType == null
+                        ? 'Conecte sua conta na nuvem para baixar o PDF'
+                        : 'Restaura o PDF via ${activeCloudType.label} (SHA-256)',
+                  ),
+                  trailing: isTransferring
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : null,
+                  onTap: isTransferring
+                      ? null
+                      : () => unawaited(_handleDownloadCloudPdf()),
+                ),
+              if (_isDownloaded && activeCloudType != null)
+                ListTile(
+                  key: const ValueKey('action-upload-pdf-cloud'),
+                  leading: Icon(
+                    isBackedUpOnActive
+                        ? Icons.cloud_done_outlined
+                        : Icons.cloud_upload_outlined,
+                  ),
+                  title: Text(
+                    isBackedUpOnActive
+                        ? 'PDF salvo na nuvem'
+                        : 'Enviar PDF para a nuvem',
+                  ),
+                  subtitle: Text(
+                    isBackedUpOnActive
+                        ? 'Disponível em ${activeCloudType.label} (${activeCloudType.storageScopeLabel})'
+                        : 'Disponibilizar em outros aparelhos (${activeCloudType.storageScopeLabel})',
+                  ),
+                  trailing: isTransferring
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : null,
+                  onTap: isTransferring
+                      ? null
+                      : () => unawaited(_handleUploadCloudPdf()),
+                ),
+              if (widget.onOpenInSplitScreen != null && _isDownloaded)
                 ListTile(
                   key: const ValueKey('action-open-split'),
                   leading: const Icon(Icons.vertical_split_outlined),
@@ -220,14 +367,14 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
                   subtitle: const Text(
                     'Comparar com outro livro ou capítulo lado a lado',
                   ),
-                  onTap: _busy
+                  onTap: isTransferring
                       ? null
                       : () {
                           Navigator.of(context).pop();
                           widget.onOpenInSplitScreen!(widget.item);
                         },
                 ),
-              if (book.isDownloaded && widget.onOffloadBook != null)
+              if (_isDownloaded && widget.onOffloadBook != null)
                 ListTile(
                   key: const ValueKey('action-offload-pdf'),
                   leading: const Icon(Icons.sd_storage_outlined),
@@ -235,7 +382,7 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
                   subtitle: const Text(
                     'Mantém capa, progresso, marcadores e anotações S Pen',
                   ),
-                  onTap: _busy ? null : () => unawaited(_handleOffload()),
+                  onTap: isTransferring ? null : () => unawaited(_handleOffload()),
                 ),
               const Divider(height: 1),
               ListTile(
@@ -245,7 +392,7 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
                   'Remover da estante',
                   style: TextStyle(color: Colors.red.shade700),
                 ),
-                onTap: _busy ? null : () => unawaited(_handleDelete()),
+                onTap: isTransferring ? null : () => unawaited(_handleDelete()),
               ),
             ],
           ),

@@ -19,7 +19,7 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
 
 ---
 
-## Status Atual — Níveis 0A a 13 (Concluídos)
+## Status Atual — Níveis 0A a 14 (Concluídos)
 
 - **Nível 0A & 0B (Fundação Offline-First):**
   - Drift (SQLite) + triggers **FTS5** (`document_chunks_fts`) + fila `sync_queue_entries` com compactação por `(entity_type, entity_id)`.
@@ -86,6 +86,9 @@ Aplicativo multiplataforma em **Flutter (Android/iOS)** offline-first focado em 
   - Identificador único persistente por instalação (`DeviceIdStore` / `FileDeviceIdStore` em `device_id.txt`) integrado ao `SyncEngine` via `deviceIdResolver`, eliminando a colisão `'local-device'` entre aparelhos.
   - Persistência cifrada em Keystore/Keychain para `VoiceCloneConfig` (`SecureSecretStore` em `MethodChannelSecureTokenStore`), alinhamento do redirect URI `com.projetoleitor.app:/oauth2redirect` nos três provedores OAuth e suporte opcional ao `GeminiLlmClient` via `--dart-define=GEMINI_API_KEY`.
   - Menu completo de organização por livro (`BookActionsSheet` em `BookBlockCard`: **Favorito**, **Para Ler**, **Série/Volume & Idioma TTS**, **Offload local** e **Remover da estante** com `softDeleteBook` + tombstone), além do acesso direto ao modo **Tela Dividida** (`SplitBookReaderScreen`) pela barra superior da estante e pelo menu do livro.
+- **Nível 14 (Sincronização de Binários PDF na Nuvem Sob Demanda + SHA-256):**
+  - Serviço `CloudPdfTransferService` (`uploadBookPdf`, `downloadBookPdf`, `uploadPendingLocalBooks`) gravando `pdfs/<file_hash>.pdf` com deduplicação remota, trava *single-flight* por livro, verificação de integridade **SHA-256** via `FileVault.storePdfBytes` (`FileIntegrityException`) e respeito estrito à política `autoSyncOnWifiOnly` com *override* opcional para dados móveis.
+  - Ações **Baixar PDF da nuvem** / **Enviar PDF para a nuvem** em `BookActionsSheet`, restauração in-place no `BookReaderScreen` (reabrindo o PDF imediatamente ao baixar) e botão **Backup de PDFs** em lote na `CloudSyncScreen`.
 
 ---
 

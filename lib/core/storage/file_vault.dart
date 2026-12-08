@@ -5,6 +5,16 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+/// Raised when downloaded or restored binary bytes fail SHA-256 validation.
+class FileIntegrityException implements Exception {
+  const FileIntegrityException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'FileIntegrityException: $message';
+}
+
 /// Manages private on-device storage for imported PDFs, cover thumbnails,
 /// and offline TTS audio caches.
 class FileVault {
@@ -30,6 +40,7 @@ class FileVault {
   }
 
   static final RegExp _safeKeyPattern = RegExp(r'^[a-zA-Z0-9_-]{4,128}$');
+  static final RegExp _sha256HexPattern = RegExp(r'^[0-9a-fA-F]{64}$');
 
   /// Validates that [fileKey] contains no path traversal (`..`, `/`, `\`) or
   /// control characters before joining it into on-device vault paths.
@@ -63,6 +74,51 @@ class FileVault {
     );
     try {
       await sourceFile.copy(tempFile.path);
+      if (await destFile.exists()) {
+        await tempFile.delete();
+      } else {
+        await tempFile.rename(destFile.path);
+      }
+    } catch (_) {
+      if (await tempFile.exists()) {
+        await tempFile.delete();
+      }
+      rethrow;
+    }
+    return destFile.path;
+  }
+
+  /// Stores raw PDF [bytes] atomically in the private `books/` directory keyed
+  /// by [fileHash], optionally verifying SHA-256 integrity before persisting.
+  Future<String> storePdfBytes({
+    required Uint8List bytes,
+    required String fileHash,
+    bool verifySha256 = true,
+  }) async {
+    final safeHash = assertSafeFileKey(fileHash);
+    if (bytes.isEmpty) {
+      throw const FileIntegrityException('Arquivo PDF baixado está vazio.');
+    }
+    if (verifySha256 && _sha256HexPattern.hasMatch(safeHash)) {
+      final actual = sha256.convert(bytes).toString().toLowerCase();
+      if (actual != safeHash.toLowerCase()) {
+        throw const FileIntegrityException(
+          'Integridade SHA-256 inválida para o PDF baixado.',
+        );
+      }
+    }
+
+    final booksDir = await _ensureSubdir('books');
+    final destFile = File(p.join(booksDir.path, '$safeHash.pdf'));
+    if (await destFile.exists()) {
+      return destFile.path;
+    }
+
+    final tempFile = File(
+      p.join(booksDir.path, '$safeHash.${DateTime.now().microsecondsSinceEpoch}.tmp'),
+    );
+    try {
+      await tempFile.writeAsBytes(bytes, flush: true);
       if (await destFile.exists()) {
         await tempFile.delete();
       } else {

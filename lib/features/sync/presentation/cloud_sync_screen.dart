@@ -17,6 +17,32 @@ class CloudSyncScreen extends ConsumerStatefulWidget {
 
 class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
   CloudProviderType? _connectingProvider;
+  bool _uploadingPdfs = false;
+
+  Future<void> _handleBackupPdfs({bool bypassWifiOnly = false}) async {
+    if (_uploadingPdfs) return;
+    setState(() => _uploadingPdfs = true);
+    try {
+      final report = await ref
+          .read(cloudPdfTransferServiceProvider)
+          .uploadPendingLocalBooks(bypassWifiOnly: bypassWifiOnly);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(report.message),
+          action: report.waitingForWifiCount > 0
+              ? SnackBarAction(
+                  label: 'Usar dados móveis',
+                  onPressed: () =>
+                      unawaited(_handleBackupPdfs(bypassWifiOnly: true)),
+                )
+              : null,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _uploadingPdfs = false);
+    }
+  }
 
   Future<void> _handleConnect(CloudProviderType type) async {
     if (_connectingProvider != null) return;
@@ -120,6 +146,20 @@ class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
                             : () => unawaited(controller.syncManual()),
                         icon: const Icon(Icons.sync),
                         label: const Text('Sincronizar agora'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const ValueKey('btn-upload-pdfs-cloud'),
+                        onPressed: activeType == null || _uploadingPdfs
+                            ? null
+                            : () => unawaited(_handleBackupPdfs()),
+                        icon: _uploadingPdfs
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.cloud_upload_outlined),
+                        label: const Text('Backup de PDFs'),
                       ),
                       if (syncState.status == SyncStatus.waitingForWifi)
                         TextButton(
