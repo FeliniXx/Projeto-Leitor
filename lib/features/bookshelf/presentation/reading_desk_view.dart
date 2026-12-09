@@ -174,11 +174,11 @@ class _DeskBookCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: SizedBox(
-          width: 215,
+          width: 232,
           child: Row(
             children: [
               SizedBox(
-                width: 72,
+                width: 86,
                 height: 132,
                 child: Stack(
                   fit: StackFit.expand,
@@ -188,9 +188,17 @@ class _DeskBookCard extends StatelessWidget {
                         left: Radius.circular(12),
                       ),
                       child: hasCover
-                          ? Image.file(
-                              File(book.coverImagePath!),
-                              fit: BoxFit.cover,
+                          ? ColoredBox(
+                              color: Color.lerp(
+                                    coverColor,
+                                    Colors.black,
+                                    0.28,
+                                  ) ??
+                                  coverColor,
+                              child: Image.file(
+                                File(book.coverImagePath!),
+                                fit: BoxFit.contain,
+                              ),
                             )
                           : Container(
                               color: coverColor,
@@ -221,7 +229,7 @@ class _DeskBookCard extends StatelessWidget {
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -231,6 +239,7 @@ class _DeskBookCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 13,
+                          height: 1.2,
                           fontWeight: FontWeight.w700,
                           color: AppPalettes.inkPrimary,
                         ),

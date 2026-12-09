@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/app_database.dart';
 import '../../core/database/daos/books_dao.dart';
+import '../../core/database/tables/tables.dart';
 import '../../features/bookshelf/domain/bookshelf_metrics.dart';
 import '../../features/bookshelf/domain/library_filter_state.dart';
 import 'database_providers.dart';
@@ -49,6 +50,7 @@ final bookshelfGroupsProvider = Provider<AsyncValue<List<BookshelfGroup>>>((ref)
   final shelvesAsync = ref.watch(shelvesProvider);
   final linksAsync = ref.watch(bookShelfLinksProvider);
   final booksAsync = ref.watch(filteredBooksProvider);
+  final filter = ref.watch(bookFilterProvider);
 
   if (shelvesAsync.hasError) {
     return AsyncValue.error(shelvesAsync.error!, shelvesAsync.stackTrace!);
@@ -63,11 +65,17 @@ final bookshelfGroupsProvider = Provider<AsyncValue<List<BookshelfGroup>>>((ref)
     return const AsyncValue.loading();
   }
 
+  final excludeInProgress = filter.status != ReadingStatus.inProgress &&
+      filter.shelfId == null &&
+      (filter.keyword == null || filter.keyword!.trim().isEmpty);
+
   return AsyncValue.data(
     BookshelfMetrics.groupBooksByShelf(
       shelves: shelvesAsync.requireValue,
       links: linksAsync.requireValue,
       books: booksAsync.requireValue,
+      excludeInProgress: excludeInProgress,
+      focusedShelfId: filter.shelfId,
     ),
   );
 });

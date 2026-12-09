@@ -33,6 +33,8 @@ class PdfViewportLayer extends StatelessWidget {
     required this.isDoublePage,
     required this.lineIndexLoader,
     required this.onToggleZoom,
+    this.onPreviousPage,
+    this.onNextPage,
     this.onLookupWord,
   });
 
@@ -45,6 +47,8 @@ class PdfViewportLayer extends StatelessWidget {
   final bool isDoublePage;
   final Future<TextLineIndex> Function(int pageNumber) lineIndexLoader;
   final VoidCallback onToggleZoom;
+  final VoidCallback? onPreviousPage;
+  final VoidCallback? onNextPage;
   final WordLookupCallback? onLookupWord;
 
   @override
@@ -115,10 +119,28 @@ class PdfViewportLayer extends StatelessWidget {
           valueListenable: controller.isNavigateMode,
           child: interactiveViewport,
           builder: (context, canTapNavigate, child) {
-            return GestureDetector(
-              onTap: canTapNavigate ? controller.toggleOverlay : null,
-              onDoubleTap: canTapNavigate ? onToggleZoom : null,
-              child: child,
+            return LayoutBuilder(
+              builder: (context, boxConstraints) {
+                return GestureDetector(
+                  onTapUp: !canTapNavigate
+                      ? null
+                      : (details) {
+                          final width = boxConstraints.maxWidth;
+                          final ratio = width > 0
+                              ? details.localPosition.dx / width
+                              : 0.5;
+                          if (ratio < 0.28) {
+                            (onPreviousPage ?? controller.toggleOverlay)();
+                          } else if (ratio > 0.72) {
+                            (onNextPage ?? controller.toggleOverlay)();
+                          } else {
+                            controller.toggleOverlay();
+                          }
+                        },
+                  onDoubleTap: canTapNavigate ? onToggleZoom : null,
+                  child: child,
+                );
+              },
             );
           },
         );

@@ -12,6 +12,7 @@ import 'package:projeto_leitor/core/database/daos/books_dao.dart';
 import 'package:projeto_leitor/core/storage/file_vault.dart';
 import 'package:projeto_leitor/features/bookshelf/presentation/library_entrance_screen.dart';
 import 'package:projeto_leitor/features/bookshelf/presentation/library_home_view.dart';
+import 'package:projeto_leitor/features/bookshelf/presentation/widgets/book_block_card.dart';
 import 'package:projeto_leitor/features/bookshelf/presentation/widgets/curator_desk_stage.dart';
 import 'package:projeto_leitor/features/curator_search/application/curator_voice_router.dart';
 import 'package:projeto_leitor/features/curator_search/domain/curator_avatar_config.dart';
@@ -579,6 +580,15 @@ void main() {
       );
       expect(
         find.descendant(of: deskFinder, matching: find.text('O Temor do Sábio')),
+        findsNothing,
+      );
+
+      // In_progress book leaves the shelves below and appears strictly on the desk.
+      expect(
+        find.descendant(
+          of: find.byType(BookBlockCard),
+          matching: find.text('Arquitetura Limpa'),
+        ),
         findsNothing,
       );
 

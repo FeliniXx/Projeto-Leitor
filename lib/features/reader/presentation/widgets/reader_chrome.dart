@@ -29,6 +29,7 @@ class ReaderChrome extends ConsumerWidget {
     required this.onResetZoom,
     this.onPopJumpBack,
     this.onOpenWordLookup,
+    this.onShowReadingGuide,
     this.onClose,
   });
 
@@ -42,6 +43,7 @@ class ReaderChrome extends ConsumerWidget {
   final VoidCallback onResetZoom;
   final VoidCallback? onPopJumpBack;
   final VoidCallback? onOpenWordLookup;
+  final VoidCallback? onShowReadingGuide;
   final VoidCallback? onClose;
 
   @override
@@ -115,6 +117,7 @@ class ReaderChrome extends ConsumerWidget {
                 onOpenToc: onOpenToc,
                 onResetZoom: onResetZoom,
                 onOpenWordLookup: onOpenWordLookup,
+                onShowReadingGuide: onShowReadingGuide,
                 onClose: onClose,
               ),
               _BottomReaderBar(
@@ -395,6 +398,7 @@ class _TopReaderBar extends StatelessWidget {
     required this.onOpenToc,
     required this.onResetZoom,
     this.onOpenWordLookup,
+    this.onShowReadingGuide,
     this.onClose,
   });
 
@@ -418,6 +422,7 @@ class _TopReaderBar extends StatelessWidget {
   final VoidCallback onOpenToc;
   final VoidCallback onResetZoom;
   final VoidCallback? onOpenWordLookup;
+  final VoidCallback? onShowReadingGuide;
   final VoidCallback? onClose;
 
   @override
@@ -521,6 +526,8 @@ class _TopReaderBar extends StatelessWidget {
                         onAdjustCropPadding(0.055);
                       case 'reset_zoom':
                         onResetZoom();
+                      case 'show_guide':
+                        onShowReadingGuide?.call();
                     }
                   },
                   itemBuilder: (_) => [
@@ -557,6 +564,11 @@ class _TopReaderBar extends StatelessWidget {
                       value: 'reset_zoom',
                       child: Text('Resetar zoom'),
                     ),
+                    if (onShowReadingGuide != null)
+                      const PopupMenuItem<String>(
+                        value: 'show_guide',
+                        child: Text('Guia de leitura'),
+                      ),
                   ],
                 ),
                 PopupMenuButton<ReadingColorProfile>(

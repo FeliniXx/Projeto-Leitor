@@ -93,6 +93,41 @@ class ImportBookService {
     return freedBytes;
   }
 
+  /// Re-renders cover thumbnails at the current extractor resolution (640px)
+  /// for all locally stored books whose PDF file still exists on disk.
+  Future<int> regenerateAllCovers() async {
+    final localBooks = await _booksDao.listDownloadedBooksLeastRecentlyRead();
+    var updated = 0;
+    for (final item in localBooks) {
+      final pdfPath = item.book.localPdfPath;
+      if (pdfPath == null) continue;
+      final file = File(pdfPath);
+      if (!await file.exists()) continue;
+      try {
+        final metadata = await _metadataExtractor.extract(
+          pdfPath: pdfPath,
+          fallbackFileName: '${item.book.title}.pdf',
+          fileHash: item.book.fileHash,
+        );
+        final pngBytes = metadata.coverPngBytes;
+        if (pngBytes == null || pngBytes.isEmpty) continue;
+        final coverPath = await _fileVault.storeCoverPng(
+          fileHash: item.book.fileHash,
+          pngBytes: pngBytes,
+        );
+        await _booksDao.updateBookCover(
+          bookId: item.book.id,
+          coverImagePath: coverPath,
+          spineColorHex: metadata.spineColorHex,
+        );
+        updated++;
+      } catch (_) {
+        // Keep existing cover if a single PDF cannot be re-rendered.
+      }
+    }
+    return updated;
+  }
+
   Future<ImportBookResult> _importWithHash({
     required File sourceFile,
     required String fileHash,

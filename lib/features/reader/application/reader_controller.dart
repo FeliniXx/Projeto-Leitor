@@ -91,6 +91,7 @@ class ReaderController extends ChangeNotifier {
     this.initialTtsPage,
     this.initialTtsSegmentIndex,
     bool initialStylusOnlyMode = true,
+    bool initialShowOverlay = false,
     ValueChanged<double>? onPersistBrightness,
     Duration brightnessDebounceDuration = const Duration(milliseconds: 500),
     Uuid? uuid,
@@ -101,6 +102,7 @@ class ReaderController extends ChangeNotifier {
         _brightnessDebounceDuration = brightnessDebounceDuration,
         _uuid = uuid ?? const Uuid(),
         _progressDebounceDuration = progressDebounceDuration,
+        _showOverlay = initialShowOverlay,
         _totalPages = initialTotalPages > 0 ? initialTotalPages : 1,
         _currentPage = initialPage.clamp(
           1,
@@ -154,7 +156,7 @@ class ReaderController extends ChangeNotifier {
 
   int _currentPage;
   int _totalPages;
-  bool _showOverlay = true;
+  bool _showOverlay;
   bool _showTtsPanel = false;
 
   int get currentPage => _currentPage;
@@ -314,6 +316,12 @@ class ReaderController extends ChangeNotifier {
 
   void toggleOverlay() {
     _showOverlay = !_showOverlay;
+    if (!_disposed) notifyListeners();
+  }
+
+  void setOverlayVisible(bool visible) {
+    if (_showOverlay == visible) return;
+    _showOverlay = visible;
     if (!_disposed) notifyListeners();
   }
 

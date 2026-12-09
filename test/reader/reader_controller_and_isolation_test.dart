@@ -14,7 +14,9 @@ import 'package:projeto_leitor/features/annotations/domain/text_line_index.dart'
 import 'package:projeto_leitor/features/annotations/presentation/annotation_canvas_layer.dart';
 import 'package:projeto_leitor/features/bookshelf/domain/library_filter_state.dart';
 import 'package:projeto_leitor/features/reader/application/reader_controller.dart';
+import 'package:projeto_leitor/features/reader/presentation/widgets/reader_guide_overlay.dart';
 import 'package:projeto_leitor/features/reader/presentation/widgets/reader_overlays_stack.dart';
+import 'package:projeto_leitor/features/settings/domain/app_settings.dart';
 
 class _CountingDummyPdfPage extends StatelessWidget {
   const _CountingDummyPdfPage({required this.onBuild});
@@ -130,8 +132,10 @@ void main() {
 
         // Changing page & toggling overlay trigger main controller notifications
         // without notifying colorProfileNotifier or doublePageOverrideNotifier.
+        expect(controller.showOverlay, isFalse);
         controller.setCurrentPage(18);
         controller.toggleOverlay();
+        expect(controller.showOverlay, isTrue);
         expect(controllerNotifications, equals(2));
         expect(colorNotifications, equals(0));
         expect(doublePageNotifications, equals(0));
@@ -336,6 +340,53 @@ void main() {
       now = now.add(const Duration(seconds: 15));
       expect(await probe.isOnline(), isFalse);
       expect(lookupCount, equals(2));
+    });
+  });
+
+  group('Fullscreen Default & Reading Guide Policy (#11)', () {
+    test('AppSettings shows reading guide on first read and after 14+ days away',
+        () {
+      final now = DateTime(2026, 12, 9, 12);
+      const fresh = AppSettings();
+      expect(fresh.shouldShowReaderGuide(now), isTrue);
+
+      final recent = AppSettings(
+        readerGuideLastSeenAtMs:
+            now.subtract(const Duration(days: 5)).millisecondsSinceEpoch,
+        lastReaderOpenedAtMs:
+            now.subtract(const Duration(days: 5)).millisecondsSinceEpoch,
+      );
+      expect(recent.shouldShowReaderGuide(now), isFalse);
+
+      final stale = AppSettings(
+        readerGuideLastSeenAtMs:
+            now.subtract(const Duration(days: 20)).millisecondsSinceEpoch,
+        lastReaderOpenedAtMs:
+            now.subtract(const Duration(days: 14)).millisecondsSinceEpoch,
+      );
+      expect(stale.shouldShowReaderGuide(now), isTrue);
+    });
+
+    testWidgets('ReaderGuideOverlay renders gesture cues and dismisses cleanly',
+        (tester) async {
+      var dismissed = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: [
+                ReaderGuideOverlay(onDismiss: () => dismissed = true),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byKey(const ValueKey('reader-guide-overlay')), findsOneWidget);
+      expect(find.text('Guia Rápido de Leitura'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('btn-dismiss-reader-guide')));
+      await tester.pump();
+      expect(dismissed, isTrue);
     });
   });
 }

@@ -33,7 +33,7 @@ class BookBlockCard extends StatefulWidget {
 
 class _BookBlockCardState extends State<BookBlockCard> {
   static const int _maxPrecachedPerBlock = 12;
-  static const int _coverCacheWidthPx = 240;
+  static const int _coverCacheWidthPx = 480;
 
   late bool _isExpanded = widget.initiallyExpanded;
   final Set<String> _precachedPaths = <String>{};
@@ -372,66 +372,80 @@ class _BookFrontCoverTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  width: 118,
-                  height: 168,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.22),
-                        blurRadius: 8,
-                        offset: const Offset(2, 4),
+            SizedBox(
+              width: 118,
+              height: 168,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: 118,
+                        maxHeight: 168,
                       ),
-                    ],
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: _buildCoverImage(),
-                ),
-                if (item.book.isFavorite || !item.book.isDownloaded)
-                  Positioned(
-                    top: 6,
-                    left: 6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.58),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (item.book.isFavorite)
-                            const Icon(
-                              Icons.star_rounded,
-                              size: 13,
-                              color: Colors.amber,
-                            ),
-                          if (!item.book.isDownloaded) ...[
-                            if (item.book.isFavorite) const SizedBox(width: 2),
-                            const Icon(
-                              Icons.cloud_outlined,
-                              size: 13,
-                              color: Colors.white,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(6),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.22),
+                              blurRadius: 8,
+                              offset: const Offset(2, 4),
                             ),
                           ],
-                        ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: _buildCoverImage(),
+                        ),
                       ),
                     ),
-                  ),
-                if (isActive)
-                  const Positioned(
-                    top: -4,
-                    right: 12,
-                    child: RedRibbonBookmark(isSpineView: false),
-                  ),
-              ],
+                    if (item.book.isFavorite || !item.book.isDownloaded)
+                      Positioned(
+                        top: 6,
+                        left: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.58),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (item.book.isFavorite)
+                                const Icon(
+                                  Icons.star_rounded,
+                                  size: 13,
+                                  color: Colors.amber,
+                                ),
+                              if (!item.book.isDownloaded) ...[
+                                if (item.book.isFavorite)
+                                  const SizedBox(width: 2),
+                                const Icon(
+                                  Icons.cloud_outlined,
+                                  size: 13,
+                                  color: Colors.white,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    if (isActive)
+                      const Positioned(
+                        top: -4,
+                        right: 12,
+                        child: RedRibbonBookmark(isSpineView: false),
+                      ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 8),
             // Subtle progress bar under each volume.
@@ -502,11 +516,19 @@ class _BookFrontCoverTile extends StatelessWidget {
           null,
           FileImage(File(path)),
         ),
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _FallbackBookCover(item: item),
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => SizedBox(
+          width: 118,
+          height: 168,
+          child: _FallbackBookCover(item: item),
+        ),
       );
     }
-    return _FallbackBookCover(item: item);
+    return SizedBox(
+      width: 118,
+      height: 168,
+      child: _FallbackBookCover(item: item),
+    );
   }
 }
 

@@ -32,6 +32,12 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        val oauthRedirectScheme = (project.findProperty("oauthRedirectScheme") as? String)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "com.projetoleitor.app"
+        manifestPlaceholders["oauthRedirectScheme"] = oauthRedirectScheme
     }
 
     signingConfigs {

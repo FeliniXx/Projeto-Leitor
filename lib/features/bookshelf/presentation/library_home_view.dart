@@ -37,6 +37,7 @@ class LibraryHomeView extends ConsumerStatefulWidget {
     this.onOffloadBook,
     this.onRunOcr,
     this.onImportPdf,
+    this.onRegenerateCovers,
     this.isImporting = false,
   });
 
@@ -50,6 +51,7 @@ class LibraryHomeView extends ConsumerStatefulWidget {
   final Future<void> Function(BookWithProgress item)? onOffloadBook;
   final Future<void> Function(BookWithProgress item)? onRunOcr;
   final VoidCallback? onImportPdf;
+  final Future<int> Function()? onRegenerateCovers;
   final bool isImporting;
 
   @override
@@ -160,6 +162,7 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
         MaterialPageRoute<void>(
           builder: (_) => SettingsScreen(
             onOpenCloudSync: widget.onOpenCloudSync,
+            onRegenerateCovers: widget.onRegenerateCovers,
           ),
         ),
       ),
@@ -205,8 +208,15 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
     final showEntrance =
         settings.enableEntranceAnimation && !_entranceDismissed;
 
+    final inProgressBooks =
+        inProgressAsync.asData?.value ?? const <BookWithProgress>[];
     final seenBookIds = <String>{};
     final collectionBooks = <BookWithProgress>[];
+    for (final item in inProgressBooks) {
+      if (seenBookIds.add(item.book.id)) {
+        collectionBooks.add(item);
+      }
+    }
     final loadedGroups = groupsAsync.asData?.value;
     if (loadedGroups != null) {
       for (final group in loadedGroups) {
@@ -303,8 +313,7 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
                 slivers: [
                   SliverToBoxAdapter(
                     child: ReadingDeskView(
-                      inProgressBooks:
-                          inProgressAsync.asData?.value ?? const [],
+                      inProgressBooks: inProgressBooks,
                       collectionBooks: collectionBooks,
                       animatePresentation: !showEntrance,
                       avatarConfig: avatarConfig,
@@ -344,6 +353,22 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
                   data: (groups) {
                     if (groups.isEmpty) {
                       if (!hasActiveFilter) {
+                        if (inProgressBooks.isNotEmpty) {
+                          return const [
+                            SliverFillRemaining(
+                              hasScrollBody: false,
+                              child: Center(
+                                child: Padding(
+                                  padding: EdgeInsets.all(24),
+                                  child: Text(
+                                    'Todos os seus livros importados estão na Mesa de Leitura acima.',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ];
+                        }
                         return const [
                           SliverFillRemaining(
                             hasScrollBody: false,

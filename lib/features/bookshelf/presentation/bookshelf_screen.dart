@@ -106,9 +106,16 @@ class _BookshelfScreenState extends ConsumerState<BookshelfScreen> {
   }
 
   List<BookWithProgress> _collectDownloadedBooks() {
+    final inProgress =
+        ref.read(inProgressBooksProvider).asData?.value ?? const [];
     final groups = ref.read(bookshelfGroupsProvider).asData?.value ?? const [];
     final seenIds = <String>{};
     final result = <BookWithProgress>[];
+    for (final item in inProgress) {
+      if (item.book.isDownloaded && seenIds.add(item.book.id)) {
+        result.add(item);
+      }
+    }
     for (final group in groups) {
       for (final item in group.books) {
         if (item.book.isDownloaded && seenIds.add(item.book.id)) {
@@ -198,6 +205,8 @@ class _BookshelfScreenState extends ConsumerState<BookshelfScreen> {
     return LibraryHomeView(
       isImporting: _isImporting,
       onImportPdf: _pickAndImportPdf,
+      onRegenerateCovers: () =>
+          ref.read(importBookServiceProvider).regenerateAllCovers(),
       onOpenSplitWorkspace: () => unawaited(_openSplitScreen()),
       onOpenBookInSplit: (item) => unawaited(_openSplitScreen(primary: item)),
       onOffloadBook: _offloadBook,

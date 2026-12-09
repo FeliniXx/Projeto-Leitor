@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pdfrx/pdfrx.dart';
@@ -18,6 +19,7 @@ import '../domain/chapter_progress_calculator.dart';
 import '../domain/reader_pane_state.dart';
 import 'widgets/pdf_viewport_layer.dart';
 import 'widgets/reader_chrome.dart';
+import 'widgets/reader_guide_overlay.dart';
 import 'widgets/toc_bottom_sheet.dart';
 import 'widgets/word_lookup_sheet.dart';
 
@@ -44,7 +46,8 @@ class BookReaderScreen extends ConsumerStatefulWidget {
   ConsumerState<BookReaderScreen> createState() => _BookReaderScreenState();
 }
 
-class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
+class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
+    with WidgetsBindingObserver {
   final TransformationController _zoomController = TransformationController();
   final Map<int, Future<TextLineIndex>> _lineIndexCache = {};
 
@@ -62,6 +65,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
   bool _downloadingPdf = false;
   bool _waitingForWifi = false;
   String? _downloadMessage;
+  bool _showReadingGuide = false;
 
   @override
   void initState() {
@@ -88,10 +92,48 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       ),
     );
     _zoomController.addListener(_onZoomChanged);
+
+    if (!widget.embedded) {
+      WidgetsBinding.instance.addObserver(this);
+      _controller.addListener(_syncSystemUi);
+      _showReadingGuide =
+          ref.read(appSettingsProvider).shouldShowReaderGuide(DateTime.now());
+      unawaited(ref.read(appSettingsProvider.notifier).recordReaderOpened());
+      _syncSystemUi();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!widget.embedded && state == AppLifecycleState.resumed) {
+      _syncSystemUi();
+    }
+  }
+
+  void _syncSystemUi() {
+    if (widget.embedded || !mounted) return;
+    final showBars = _controller.showOverlay || _showReadingGuide;
+    unawaited(
+      SystemChrome.setEnabledSystemUIMode(
+        showBars ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky,
+      ),
+    );
+  }
+
+  void _dismissReadingGuide() {
+    if (!_showReadingGuide) return;
+    setState(() => _showReadingGuide = false);
+    unawaited(ref.read(appSettingsProvider.notifier).markReaderGuideSeen());
+    _syncSystemUi();
   }
 
   @override
   void dispose() {
+    if (!widget.embedded) {
+      _controller.removeListener(_syncSystemUi);
+      WidgetsBinding.instance.removeObserver(this);
+      unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
+    }
     _zoomController.removeListener(_onZoomChanged);
     _pageController?.dispose();
     _zoomController.dispose();
@@ -422,6 +464,10 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                           lineIndexLoader: (pageNumber) =>
                               _lineIndexForPage(document, pageNumber),
                           onToggleZoom: _toggleZoom,
+                          onPreviousPage: () =>
+                              _stepSpread(-1, isDoublePage: isDoublePage),
+                          onNextPage: () =>
+                              _stepSpread(1, isDoublePage: isDoublePage),
                           onLookupWord: (word, excerpt, page) =>
                               _openWordLookupSheet(
                             term: word,
@@ -458,8 +504,18 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                           onResetZoom: () {
                             _zoomController.value = Matrix4.identity();
                           },
+                          onShowReadingGuide: widget.embedded
+                              ? null
+                              : () {
+                                  setState(() => _showReadingGuide = true);
+                                  _syncSystemUi();
+                                },
                           onClose: widget.onClosePane,
                         ),
+                        if (_showReadingGuide && !widget.embedded)
+                          ReaderGuideOverlay(
+                            onDismiss: _dismissReadingGuide,
+                          ),
                       ],
                     );
                   },

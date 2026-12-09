@@ -8,6 +8,8 @@ import '../../../core/storage/cache_eviction_service.dart';
 
 /// User preferences persisted locally on-device for instant offline startup.
 class AppSettings {
+  static const int readerGuideReappearDays = 14;
+
   const AppSettings({
     this.enableEntranceAnimation = true,
     this.enableWakeWord = false,
@@ -17,6 +19,8 @@ class AppSettings {
     this.maxPdfVaultMb = 2048,
     this.autoSyncEnabled = true,
     this.autoSyncOnWifiOnly = true,
+    this.readerGuideLastSeenAtMs,
+    this.lastReaderOpenedAtMs,
   });
 
   final bool enableEntranceAnimation;
@@ -27,6 +31,16 @@ class AppSettings {
   final int maxPdfVaultMb;
   final bool autoSyncEnabled;
   final bool autoSyncOnWifiOnly;
+  final int? readerGuideLastSeenAtMs;
+  final int? lastReaderOpenedAtMs;
+
+  bool shouldShowReaderGuide(DateTime now) {
+    if (readerGuideLastSeenAtMs == null) return true;
+    final lastOpened = lastReaderOpenedAtMs;
+    if (lastOpened == null) return false;
+    const thresholdMs = readerGuideReappearDays * Duration.millisecondsPerDay;
+    return now.millisecondsSinceEpoch - lastOpened >= thresholdMs;
+  }
 
   CacheQuotaPolicy toCacheQuotaPolicy() {
     final safeTtsMb = maxTtsCacheMb.clamp(50, 2048);
@@ -46,6 +60,10 @@ class AppSettings {
     int? maxPdfVaultMb,
     bool? autoSyncEnabled,
     bool? autoSyncOnWifiOnly,
+    int? readerGuideLastSeenAtMs,
+    bool clearReaderGuideLastSeen = false,
+    int? lastReaderOpenedAtMs,
+    bool clearLastReaderOpened = false,
   }) {
     return AppSettings(
       enableEntranceAnimation:
@@ -58,6 +76,12 @@ class AppSettings {
       maxPdfVaultMb: (maxPdfVaultMb ?? this.maxPdfVaultMb).clamp(256, 32768),
       autoSyncEnabled: autoSyncEnabled ?? this.autoSyncEnabled,
       autoSyncOnWifiOnly: autoSyncOnWifiOnly ?? this.autoSyncOnWifiOnly,
+      readerGuideLastSeenAtMs: clearReaderGuideLastSeen
+          ? null
+          : (readerGuideLastSeenAtMs ?? this.readerGuideLastSeenAtMs),
+      lastReaderOpenedAtMs: clearLastReaderOpened
+          ? null
+          : (lastReaderOpenedAtMs ?? this.lastReaderOpenedAtMs),
     );
   }
 
@@ -71,6 +95,8 @@ class AppSettings {
         'maxPdfVaultMb': maxPdfVaultMb,
         'autoSyncEnabled': autoSyncEnabled,
         'autoSyncOnWifiOnly': autoSyncOnWifiOnly,
+        'readerGuideLastSeenAtMs': readerGuideLastSeenAtMs,
+        'lastReaderOpenedAtMs': lastReaderOpenedAtMs,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -86,6 +112,9 @@ class AppSettings {
       maxPdfVaultMb: rawPdf.clamp(256, 32768),
       autoSyncEnabled: json['autoSyncEnabled'] as bool? ?? true,
       autoSyncOnWifiOnly: json['autoSyncOnWifiOnly'] as bool? ?? true,
+      readerGuideLastSeenAtMs:
+          (json['readerGuideLastSeenAtMs'] as num?)?.toInt(),
+      lastReaderOpenedAtMs: (json['lastReaderOpenedAtMs'] as num?)?.toInt(),
     );
   }
 
@@ -100,7 +129,9 @@ class AppSettings {
         other.maxTtsCacheMb == maxTtsCacheMb &&
         other.maxPdfVaultMb == maxPdfVaultMb &&
         other.autoSyncEnabled == autoSyncEnabled &&
-        other.autoSyncOnWifiOnly == autoSyncOnWifiOnly;
+        other.autoSyncOnWifiOnly == autoSyncOnWifiOnly &&
+        other.readerGuideLastSeenAtMs == readerGuideLastSeenAtMs &&
+        other.lastReaderOpenedAtMs == lastReaderOpenedAtMs;
   }
 
   @override
@@ -113,6 +144,8 @@ class AppSettings {
         maxPdfVaultMb,
         autoSyncEnabled,
         autoSyncOnWifiOnly,
+        readerGuideLastSeenAtMs,
+        lastReaderOpenedAtMs,
       );
 }
 

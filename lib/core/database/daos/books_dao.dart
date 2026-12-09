@@ -602,6 +602,21 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     );
   }
 
+  /// Updates the rendered high-resolution cover thumbnail and dominant spine color.
+  Future<void> updateBookCover({
+    required String bookId,
+    required String coverImagePath,
+    required String spineColorHex,
+  }) async {
+    await (update(books)..where((t) => t.id.equals(bookId))).write(
+      BooksCompanion(
+        coverImagePath: Value(coverImagePath),
+        spineColorHex: Value(spineColorHex),
+        updatedAt: Value(DateTime.now().millisecondsSinceEpoch),
+      ),
+    );
+  }
+
   /// Records the remote cloud backup metadata (`cloudProvider`, `cloudFileId`)
   /// after an upload/deduplication completes without emitting delta churn.
   Future<void> updateCloudBackupInfo({

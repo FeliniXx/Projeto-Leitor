@@ -8,7 +8,7 @@ import '../domain/spine_color_extractor.dart';
 
 /// PDFium-backed implementation of [PdfMetadataExtractor] using `pdfrx`.
 class PdfiumMetadataExtractor implements PdfMetadataExtractor {
-  const PdfiumMetadataExtractor({this.coverTargetWidth = 360});
+  const PdfiumMetadataExtractor({this.coverTargetWidth = 640});
 
   final int coverTargetWidth;
 
@@ -34,7 +34,8 @@ class PdfiumMetadataExtractor implements PdfMetadataExtractor {
       final firstPage = document.pages.first;
       final aspectRatio =
           firstPage.width > 0 ? firstPage.height / firstPage.width : 1.414;
-      final targetHeight = (coverTargetWidth * aspectRatio).round().clamp(1, 1200);
+      final targetHeight =
+          (coverTargetWidth * aspectRatio).round().clamp(1, 1600);
 
       final pdfImage = await firstPage.render(
         width: coverTargetWidth,

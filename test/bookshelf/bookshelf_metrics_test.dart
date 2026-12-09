@@ -77,4 +77,87 @@ void main() {
     expect(groups[0].books.single.book.id, equals('b1'));
     expect(groups[1].books.single.book.id, equals('b2'));
   });
+
+  test(
+      'deduplicates multi-shelf books by confidence, excludes in_progress when requested, and honors focusedShelfId',
+      () {
+    final shelves = [
+      const Shelf(
+        id: 's_tech',
+        name: 'Tecnologia',
+        isAiGenerated: true,
+        sortOrder: 0,
+        updatedAt: 0,
+      ),
+      const Shelf(
+        id: 's_hist',
+        name: 'História',
+        isAiGenerated: true,
+        sortOrder: 1,
+        updatedAt: 0,
+      ),
+    ];
+
+    const readingBook = Book(
+      id: 'b_reading',
+      title: 'Livro Ativo',
+      fileHash: 'h_r',
+      spineColorHex: '#8C3B2B',
+      pageCount: 150,
+      readingStatus: 'in_progress',
+      indexingStatus: 'completed',
+      isFavorite: false,
+      isToRead: false,
+      isDownloaded: true,
+      addedAt: 1,
+      updatedAt: 1,
+    );
+    const shelfBook = Book(
+      id: 'b_multi',
+      title: 'Chapéu do Mago',
+      fileHash: 'h_m',
+      spineColorHex: '#2C4364',
+      pageCount: 280,
+      readingStatus: 'unread',
+      indexingStatus: 'completed',
+      isFavorite: false,
+      isToRead: false,
+      isDownloaded: true,
+      addedAt: 2,
+      updatedAt: 2,
+    );
+
+    const links = [
+      BookShelf(bookId: 'b_reading', shelfId: 's_tech', confidence: 0.9),
+      BookShelf(bookId: 'b_reading', shelfId: 's_hist', confidence: 0.7),
+      BookShelf(bookId: 'b_multi', shelfId: 's_tech', confidence: 0.65),
+      BookShelf(bookId: 'b_multi', shelfId: 's_hist', confidence: 0.92),
+    ];
+    const allBooks = [
+      BookWithProgress(book: readingBook, progress: null),
+      BookWithProgress(book: shelfBook, progress: null),
+    ];
+
+    // Default home view: excludes in_progress books, shows shelfBook once on primary shelf (História).
+    final homeGroups = BookshelfMetrics.groupBooksByShelf(
+      shelves: shelves,
+      links: links,
+      books: allBooks,
+      excludeInProgress: true,
+    );
+    expect(homeGroups, hasLength(1));
+    expect(homeGroups.single.shelf.id, equals('s_hist'));
+    expect(homeGroups.single.books.single.book.id, equals('b_multi'));
+
+    // Filtered by secondary theme (s_tech): surfaces books linked to that theme.
+    final filteredGroups = BookshelfMetrics.groupBooksByShelf(
+      shelves: shelves,
+      links: links,
+      books: const [BookWithProgress(book: shelfBook, progress: null)],
+      focusedShelfId: 's_tech',
+    );
+    expect(filteredGroups, hasLength(1));
+    expect(filteredGroups.single.shelf.id, equals('s_tech'));
+    expect(filteredGroups.single.books.single.book.id, equals('b_multi'));
+  });
 }

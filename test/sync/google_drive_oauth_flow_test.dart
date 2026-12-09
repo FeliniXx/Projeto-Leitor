@@ -478,5 +478,52 @@ void main() {
 
       await _teardownDriftWidget(tester, db);
     });
+
+    testWidgets(
+        'CloudSyncScreen hides unconfigured providers and shows user-friendly message without --dart-define jargon',
+        (tester) async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            deviceIdStoreProvider.overrideWithValue(
+              InMemoryDeviceIdStore('dev-test-unconf'),
+            ),
+            appSettingsStoreProvider.overrideWithValue(
+              InMemoryAppSettingsStore(),
+            ),
+            secureTokenStoreProvider.overrideWithValue(
+              InMemorySecureTokenStore(),
+            ),
+            cloudOAuthEnvironmentProvider.overrideWithValue(
+              const CloudOAuthEnvironment(
+                googleDriveClientId: '',
+                oneDriveClientId: '',
+                dropboxClientId: '',
+              ),
+            ),
+          ],
+          child: const MaterialApp(
+            home: CloudSyncScreen(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+
+      expect(
+        find.byKey(const ValueKey('cloud-not-configured-card')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('btn-connect-gdrive')), findsNothing);
+      expect(find.textContaining('--dart-define'), findsNothing);
+
+      await _teardownDriftWidget(tester, db);
+    });
   });
 }

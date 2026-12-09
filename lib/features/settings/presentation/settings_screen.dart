@@ -14,9 +14,11 @@ class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({
     super.key,
     this.onOpenCloudSync,
+    this.onRegenerateCovers,
   });
 
   final VoidCallback? onOpenCloudSync;
+  final Future<int> Function()? onRegenerateCovers;
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
@@ -27,6 +29,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   String? _cacheStatusMessage;
   bool _drainingAiQueue = false;
   String? _aiStatusMessage;
+
+  Future<void> _regenerateCoversNow() async {
+    final callback = widget.onRegenerateCovers;
+    if (callback == null || _runningCacheCleanup) return;
+    setState(() {
+      _runningCacheCleanup = true;
+      _cacheStatusMessage = null;
+    });
+    try {
+      final count = await callback();
+      if (!mounted) return;
+      setState(() {
+        _cacheStatusMessage = count > 0
+            ? '$count capa(s) atualizada(s) em alta definição.'
+            : 'Nenhuma capa local encontrada para atualizar.';
+      });
+    } finally {
+      if (mounted) setState(() => _runningCacheCleanup = false);
+    }
+  }
 
   Future<void> _drainAiQueueNow() async {
     if (_drainingAiQueue) return;
@@ -183,6 +205,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onChanged: (v) =>
                       unawaited(notifier.setCuratorSpokenGreeting(v)),
                 ),
+                const Divider(height: 1),
+                ListTile(
+                  key: const ValueKey('btn-reset-reader-guide'),
+                  leading: const Icon(Icons.help_outline_rounded),
+                  title: const Text('Rever guia de leitura'),
+                  subtitle: const Text(
+                    'Exibe novamente as dicas na próxima abertura de livro.',
+                  ),
+                  onTap: () {
+                    unawaited(notifier.resetReaderGuide());
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Guia de leitura reativado para a próxima abertura.',
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ],
             ),
           ),
@@ -257,6 +298,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         icon: const Icon(Icons.audio_file_outlined),
                         label: const Text('Limpar cache de áudio TTS'),
                       ),
+                      if (widget.onRegenerateCovers != null)
+                        OutlinedButton.icon(
+                          key: const ValueKey('btn-regenerate-covers'),
+                          onPressed: _runningCacheCleanup
+                              ? null
+                              : _regenerateCoversNow,
+                          icon: const Icon(Icons.photo_library_outlined),
+                          label: const Text('Atualizar capas em alta definição'),
+                        ),
                     ],
                   ),
                   if (_cacheStatusMessage != null) ...[

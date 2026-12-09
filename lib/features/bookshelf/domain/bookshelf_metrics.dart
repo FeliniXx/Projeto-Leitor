@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/database/app_database.dart';
 import '../../../core/database/daos/books_dao.dart';
+import '../../../core/database/tables/tables.dart';
 
 /// Represents a visual shelf block containing one or more books.
 class BookshelfGroup {
@@ -46,25 +47,62 @@ class BookshelfMetrics {
         : const Color(0xFFF7F1E6);
   }
 
-  /// Groups filtered [books] into their corresponding [shelves] while omitting empty blocks.
+  /// Groups filtered [books] into their single primary shelf while omitting
+  /// empty blocks. When [excludeInProgress] is `true`, books actively being
+  /// read (`in_progress`) are left strictly for the foreground Mesa de Leitura.
+  /// When [focusedShelfId] is set (theme filter), books linked to that shelf
+  /// are grouped under it even if another shelf has higher confidence.
   static List<BookshelfGroup> groupBooksByShelf({
     required List<Shelf> shelves,
     required List<BookShelf> links,
     required List<BookWithProgress> books,
+    bool excludeInProgress = false,
+    String? focusedShelfId,
   }) {
-    if (books.isEmpty) return const [];
+    final eligible = excludeInProgress
+        ? books
+            .where((item) => item.status != ReadingStatus.inProgress)
+            .toList()
+        : books;
+    if (eligible.isEmpty) return const [];
 
-    final bookMap = <String, BookWithProgress>{
-      for (final item in books) item.book.id: item,
+    final shelfOrder = <String, int>{
+      for (var i = 0; i < shelves.length; i++) shelves[i].id: i,
     };
+    final linksByBook = <String, List<BookShelf>>{};
+    for (final link in links) {
+      if (shelfOrder.containsKey(link.shelfId)) {
+        linksByBook.putIfAbsent(link.bookId, () => []).add(link);
+      }
+    }
+
     final shelfToBooks = <String, List<BookWithProgress>>{};
     final assignedBookIds = <String>{};
 
-    for (final link in links) {
-      final item = bookMap[link.bookId];
-      if (item == null) continue;
-      shelfToBooks.putIfAbsent(link.shelfId, () => []).add(item);
-      assignedBookIds.add(link.bookId);
+    for (final item in eligible) {
+      final bookLinks = linksByBook[item.book.id];
+      if (bookLinks == null || bookLinks.isEmpty) continue;
+
+      String chosenShelfId;
+      if (focusedShelfId != null &&
+          bookLinks.any((l) => l.shelfId == focusedShelfId)) {
+        chosenShelfId = focusedShelfId;
+      } else {
+        var best = bookLinks.first;
+        for (var i = 1; i < bookLinks.length; i++) {
+          final candidate = bookLinks[i];
+          if (candidate.confidence > best.confidence ||
+              (candidate.confidence == best.confidence &&
+                  shelfOrder[candidate.shelfId]! <
+                      shelfOrder[best.shelfId]!)) {
+            best = candidate;
+          }
+        }
+        chosenShelfId = best.shelfId;
+      }
+
+      shelfToBooks.putIfAbsent(chosenShelfId, () => []).add(item);
+      assignedBookIds.add(item.book.id);
     }
 
     final groups = <BookshelfGroup>[];
@@ -76,7 +114,7 @@ class BookshelfMetrics {
     }
 
     // Ensure books without a shelf link still appear in a fallback block.
-    final unassigned = books
+    final unassigned = eligible
         .where((item) => !assignedBookIds.contains(item.book.id))
         .toList();
     if (unassigned.isNotEmpty) {

@@ -78,6 +78,9 @@ class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
     final settings = ref.watch(appSettingsProvider);
     final env = ref.watch(cloudOAuthEnvironmentProvider);
     final controller = ref.read(cloudSyncControllerProvider);
+    final visibleProviders = CloudProviderType.values
+        .where((type) => env.isConfigured(type) || activeType == type)
+        .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -177,16 +180,49 @@ class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            'Provedores compatíveis (OAuth 2.0 PKCE + Keystore/Keychain)',
+            'Provedores disponíveis (OAuth 2.0 PKCE + Keystore/Keychain)',
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: 8),
-          for (final type in CloudProviderType.values)
-            _buildProviderCard(
-              type: type,
-              activeType: activeType,
-              configured: env.isConfigured(type),
-            ),
+          if (visibleProviders.isEmpty)
+            Card(
+              key: const ValueKey('cloud-not-configured-card'),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.cloud_off_outlined,
+                          color: Colors.blueGrey.shade600,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Sincronização em nuvem indisponível nesta versão',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Seus livros, anotações e progresso continuam salvos 100% offline neste dispositivo. '
+                      'Assim que um provedor for habilitado no aplicativo, ele aparecerá aqui.',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            for (final type in visibleProviders)
+              _buildProviderCard(
+                type: type,
+                activeType: activeType,
+              ),
         ],
       ),
     );
@@ -195,20 +231,12 @@ class _CloudSyncScreenState extends ConsumerState<CloudSyncScreen> {
   Widget _buildProviderCard({
     required CloudProviderType type,
     required CloudProviderType? activeType,
-    required bool configured,
   }) {
     final isConnected = activeType == type;
     final isConnecting = _connectingProvider == type;
-    final defineKey = switch (type) {
-      CloudProviderType.googleDrive => 'GOOGLE_DRIVE_CLIENT_ID',
-      CloudProviderType.oneDrive => 'ONEDRIVE_CLIENT_ID',
-      CloudProviderType.dropbox => 'DROPBOX_CLIENT_ID',
-    };
     final subtitleText = isConnected
         ? '${type.storageScopeLabel} • Conectado'
-        : configured
-            ? type.storageScopeLabel
-            : '${type.storageScopeLabel} • Configure --dart-define=$defineKey';
+        : type.storageScopeLabel;
 
     return Card(
       child: ListTile(

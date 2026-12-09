@@ -111,6 +111,25 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> setAutoSyncOnWifiOnly(bool enabled) =>
       updateSettings(state.copyWith(autoSyncOnWifiOnly: enabled));
 
+  Future<void> markReaderGuideSeen({DateTime? now}) {
+    final ts = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    return updateSettings(
+      state.copyWith(
+        readerGuideLastSeenAtMs: ts,
+        lastReaderOpenedAtMs: ts,
+      ),
+    );
+  }
+
+  Future<void> recordReaderOpened({DateTime? now}) {
+    final ts = (now ?? DateTime.now()).millisecondsSinceEpoch;
+    return updateSettings(state.copyWith(lastReaderOpenedAtMs: ts));
+  }
+
+  Future<void> resetReaderGuide() => updateSettings(
+        state.copyWith(clearReaderGuideLastSeen: true),
+      );
+
   Future<void> _syncWakeWordEngine(
     bool enabled, {
     bool requestPermission = true,
