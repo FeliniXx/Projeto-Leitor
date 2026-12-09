@@ -42,27 +42,36 @@ class TtsPlaybackPlugin(
         it.setMethodCallHandler(this)
     }
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val audioManager by lazy {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
 
     private var tts: TextToSpeech? = null
     private var ttsReady = false
     private var pendingSpeak: (() -> Unit)? = null
     private var player: MediaPlayer? = null
     private var focusRequest: AudioFocusRequest? = null
+    private var session: MediaSession? = null
 
-    private val session: MediaSession = MediaSession(context, "ProjetoLeitorTts").apply {
-        setCallback(object : MediaSession.Callback() {
-            override fun onPlay() = sendRemote("play")
-            override fun onPause() = sendRemote("pause")
-            override fun onSkipToNext() = sendRemote("next")
-            override fun onSkipToPrevious() = sendRemote("previous")
-            override fun onStop() = sendRemote("stop")
-        })
-        isActive = true
-    }
-
-    init {
-        sessionToken = session.sessionToken
+    private fun ensureSession(): MediaSession? {
+        session?.let { return it }
+        return try {
+            MediaSession(context, "ProjetoLeitorTts").apply {
+                setCallback(object : MediaSession.Callback() {
+                    override fun onPlay() = sendRemote("play")
+                    override fun onPause() = sendRemote("pause")
+                    override fun onSkipToNext() = sendRemote("next")
+                    override fun onSkipToPrevious() = sendRemote("previous")
+                    override fun onStop() = sendRemote("stop")
+                })
+                isActive = true
+            }.also { created ->
+                session = created
+                sessionToken = created.sessionToken
+            }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun sendRemote(command: String) {
@@ -126,6 +135,7 @@ class TtsPlaybackPlugin(
     }
 
     private fun speak(id: Int, text: String, rate: Float, language: String?) {
+        runCatching { ensureSession() }
         val run: () -> Unit = {
             val engine = tts!!
             engine.setSpeechRate(rate)
@@ -187,6 +197,7 @@ class TtsPlaybackPlugin(
     }
 
     private fun playFile(id: Int, path: String) {
+        runCatching { ensureSession() }
         releasePlayer()
         requestFocus()
         val mp = MediaPlayer()
@@ -251,25 +262,50 @@ class TtsPlaybackPlugin(
     }
 
     private fun updateSession(title: String, subtitle: String, playing: Boolean) {
-        session.setMetadata(
-            MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
-                .build(),
-        )
-        val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
-            PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
-            PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP
-        session.setPlaybackState(
-            PlaybackState.Builder()
-                .setActions(actions)
-                .setState(
-                    if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                    PlaybackState.PLAYBACK_POSITION_UNKNOWN,
-                    1.0f,
+        val activeSession = ensureSession()
+        if (activeSession != null) {
+            runCatching {
+                activeSession.setMetadata(
+                    MediaMetadata.Builder()
+                        .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                        .putString(MediaMetadata.METADATA_KEY_ARTIST, subtitle)
+                        .build(),
                 )
-                .build(),
-        )
-        TtsPlaybackService.sync(context, title, subtitle, playing)
+                val actions = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+                    PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
+                    PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_STOP
+                activeSession.setPlaybackState(
+                    PlaybackState.Builder()
+                        .setActions(actions)
+                        .setState(
+                            if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                            PlaybackState.PLAYBACK_POSITION_UNKNOWN,
+                            1.0f,
+                        )
+                        .build(),
+                )
+            }
+        }
+        runCatching { TtsPlaybackService.sync(context, title, subtitle, playing) }
+    }
+
+    fun dispose() {
+        channel.setMethodCallHandler(null)
+        mainHandler.removeCallbacksAndMessages(null)
+        pendingSpeak = null
+        ttsReady = false
+        runCatching {
+            tts?.stop()
+            tts?.shutdown()
+        }
+        tts = null
+        releasePlayer()
+        runCatching { abandonFocus() }
+        runCatching {
+            session?.isActive = false
+            session?.release()
+        }
+        session = null
+        sessionToken = null
     }
 }

@@ -3,6 +3,7 @@ package com.projetoleitor.projeto_leitor
 import android.graphics.BitmapFactory
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -16,10 +17,21 @@ import io.flutter.plugin.common.MethodChannel
  */
 class OcrPlugin(messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
     private val channel = MethodChannel(messenger, "projeto_leitor/ocr")
-    private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    private var recognizer: TextRecognizer? = null
 
     init {
         channel.setMethodCallHandler(this)
+    }
+
+    private fun getOrCreateRecognizer(): TextRecognizer? {
+        recognizer?.let { return it }
+        return try {
+            TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS).also {
+                recognizer = it
+            }
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -40,11 +52,18 @@ class OcrPlugin(messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
             return
         }
 
+        val ocrClient = getOrCreateRecognizer()
+        if (ocrClient == null) {
+            bitmap.recycle()
+            result.error("OCR_UNAVAILABLE", "Reconhecimento OCR indisponível neste dispositivo.", null)
+            return
+        }
+
         val width = bitmap.width.toDouble()
         val height = bitmap.height.toDouble()
         val inputImage = InputImage.fromBitmap(bitmap, 0)
 
-        recognizer.process(inputImage)
+        ocrClient.process(inputImage)
             .addOnSuccessListener { visionText ->
                 val lines = ArrayList<Map<String, Any>>()
                 for (block in visionText.textBlocks) {
@@ -79,6 +98,7 @@ class OcrPlugin(messenger: BinaryMessenger) : MethodChannel.MethodCallHandler {
 
     fun dispose() {
         channel.setMethodCallHandler(null)
-        recognizer.close()
+        runCatching { recognizer?.close() }
+        recognizer = null
     }
 }

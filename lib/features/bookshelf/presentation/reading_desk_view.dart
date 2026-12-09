@@ -21,6 +21,7 @@ class ReadingDeskView extends StatelessWidget {
     required this.inProgressBooks,
     required this.onResumeBook,
     required this.onActivateCurator,
+    this.onImportPdf,
     this.collectionBooks = const [],
     this.animatePresentation = true,
     this.avatarConfig = const CuratorAvatarConfig(),
@@ -33,6 +34,7 @@ class ReadingDeskView extends StatelessWidget {
   final bool animatePresentation;
   final ValueChanged<BookWithProgress> onResumeBook;
   final VoidCallback onActivateCurator;
+  final VoidCallback? onImportPdf;
   final CuratorAvatarConfig avatarConfig;
   final bool wakeWordEnabled;
   final WakeWordState wakeWordState;
@@ -66,11 +68,11 @@ class ReadingDeskView extends StatelessWidget {
         children: [
           CuratorDeskStage(
             collectionBooks: collectionBooks,
+            inProgressBooks: inProgressBooks,
             avatarConfig: avatarConfig,
             wakeWordEnabled: wakeWordEnabled,
             wakeWordState: wakeWordState,
             triggerPresentation: animatePresentation,
-            activeReadingCount: inProgressBooks.length,
             onActivateCurator: onActivateCurator,
           ),
           const SizedBox(height: 10),
@@ -81,10 +83,46 @@ class ReadingDeskView extends StatelessWidget {
                 color: AppPalettes.warmWoodLight.withValues(alpha: 0.85),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Text(
-                'Abra qualquer livro nas prateleiras ao fundo para trazê-lo para sua mesa.',
-                style: TextStyle(fontSize: 12, color: AppPalettes.inkPrimary),
-              ),
+              child: collectionBooks.isEmpty
+                  ? Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Nenhum livro iniciado ainda. Importe um PDF para começar sua leitura na mesa.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppPalettes.inkPrimary,
+                            ),
+                          ),
+                        ),
+                        if (onImportPdf != null) ...[
+                          const SizedBox(width: 8),
+                          FilledButton.tonalIcon(
+                            key: const ValueKey('desk-import-pdf-button'),
+                            onPressed: onImportPdf,
+                            icon: const Icon(Icons.add, size: 16),
+                            label: const Text(
+                              'Importar PDF',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    )
+                  : const Text(
+                      'Abra qualquer livro nas prateleiras ao fundo para trazê-lo para sua mesa.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppPalettes.inkPrimary,
+                      ),
+                    ),
             )
           else
             SizedBox(

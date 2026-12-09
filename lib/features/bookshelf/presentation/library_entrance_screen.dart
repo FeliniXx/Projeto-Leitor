@@ -1,37 +1,68 @@
+import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
 
 import '../../../app/theme/reading_themes.dart';
 import '../../curator_search/domain/curator_avatar_config.dart';
 import '../../curator_search/presentation/widgets/curator_avatar_widget.dart';
 
-/// Classical architectural doorway entrance (<1.5s) rendered over the live
-/// Home view so Drift data hydrates in parallel with zero cold-start blocking.
+/// Classical architectural doorway entrance rendered over the live Home view
+/// so Drift data hydrates in parallel with zero cold-start blocking.
 ///
-/// Mirrors the "BIBLIOTECA" stone arch, double carved wood doors swinging open
-/// in 3D, the warm illustrated library interior, and the welcoming Librarian
-/// curator with a comic/storybook speech bubble. Tapping anywhere skips at once.
+/// Plays the reception video (`assets/flow/videos/library_entrance_reception.mp4`,
+/// double doors swinging outward while the curator greets the reader) and cuts
+/// cleanly via fade-out/fade-in to the reading desk. When video playback is
+/// unavailable (e.g., headless VM tests), falls back to the 3D outward-swinging
+/// doorway animation. Tapping anywhere skips immediately.
 class LibraryEntranceOverlay extends StatefulWidget {
   const LibraryEntranceOverlay({
     super.key,
     required this.onCompleted,
     this.avatarConfig = const CuratorAvatarConfig(),
     this.duration = const Duration(milliseconds: 1200),
+    this.enableVideo = true,
+    this.videoAssetPath = 'assets/flow/videos/library_entrance_reception.mp4',
   });
 
   final VoidCallback onCompleted;
   final CuratorAvatarConfig avatarConfig;
   final Duration duration;
+  final bool enableVideo;
+  final String videoAssetPath;
 
   @override
   State<LibraryEntranceOverlay> createState() => _LibraryEntranceOverlayState();
 }
 
 class _LibraryEntranceOverlayState extends State<LibraryEntranceOverlay>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _controller;
+  late final AnimationController _fadeOutController;
+  VideoPlayerController? _videoController;
+  Timer? _initTimeoutTimer;
+
   bool _finished = false;
+  bool _fallbackActive = false;
+  bool _videoReady = false;
+  bool _fadingOut = false;
+  bool _videoInitInFlight = false;
+  bool _cancelPendingVideo = false;
+  bool _videoDisposed = false;
+
+  bool get _shouldAttemptVideo {
+    if (!widget.enableVideo) return false;
+    try {
+      if (Platform.environment.containsKey('FLUTTER_TEST')) {
+        return false;
+      }
+      return Platform.isAndroid || Platform.isIOS || Platform.isMacOS;
+    } catch (_) {
+      return false;
+    }
+  }
 
   @override
   void initState() {
@@ -41,19 +72,150 @@ class _LibraryEntranceOverlayState extends State<LibraryEntranceOverlay>
         if (status == AnimationStatus.completed) {
           _completeOnce();
         }
-      })
-      ..forward();
+      });
+    _fadeOutController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 550),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed && _videoReady) {
+          _completeOnce();
+        }
+      });
+
+    if (_shouldAttemptVideo) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_finished && !_fallbackActive) {
+          unawaited(_initVideo());
+        }
+      });
+    } else {
+      _activateFallbackAnimation();
+    }
+  }
+
+  Future<void> _initVideo() async {
+    _initTimeoutTimer = Timer(const Duration(milliseconds: 3000), () {
+      if (mounted && !_videoReady && !_finished) {
+        _activateFallbackAnimation();
+      }
+    });
+
+    VideoPlayerController? controller;
+    try {
+      controller = VideoPlayerController.asset(widget.videoAssetPath);
+      _videoController = controller;
+      _videoInitInFlight = true;
+      _cancelPendingVideo = false;
+      _videoDisposed = false;
+      try {
+        await controller.initialize();
+      } finally {
+        _videoInitInFlight = false;
+      }
+
+      if (!mounted || _finished || _fallbackActive || _cancelPendingVideo) {
+        _disposeVideoControllerOnce(controller);
+        return;
+      }
+
+      _initTimeoutTimer?.cancel();
+      await controller.setLooping(false);
+      await controller.setVolume(1.0);
+      if (!mounted || _finished || _fallbackActive || _cancelPendingVideo) {
+        _disposeVideoControllerOnce(controller);
+        return;
+      }
+      controller.addListener(_onVideoTick);
+      setState(() => _videoReady = true);
+      await controller.play();
+    } catch (_) {
+      _initTimeoutTimer?.cancel();
+      if (controller != null) {
+        _disposeVideoControllerOnce(controller);
+      }
+      if (mounted && !_finished) {
+        _activateFallbackAnimation();
+      }
+    }
+  }
+
+  void _onVideoTick() {
+    final controller = _videoController;
+    if (controller == null || !mounted || _finished) return;
+    final val = controller.value;
+    if (val.hasError) {
+      _activateFallbackAnimation();
+      return;
+    }
+    if (!val.isInitialized) return;
+
+    final duration = val.duration;
+    final position = val.position;
+    if (duration > Duration.zero) {
+      final remaining = duration - position;
+      if (remaining <= const Duration(milliseconds: 550) && !_fadingOut) {
+        _fadingOut = true;
+        _fadeOutController.forward();
+      }
+      if (val.isCompleted || position >= duration) {
+        if (!_fadingOut) {
+          _fadingOut = true;
+          _fadeOutController.forward();
+        } else if (!_fadeOutController.isAnimating) {
+          _completeOnce();
+        }
+      }
+    }
+  }
+
+  void _activateFallbackAnimation() {
+    if (_fallbackActive || _finished || !mounted) return;
+    _initTimeoutTimer?.cancel();
+    _disposeVideoController();
+    setState(() {
+      _fallbackActive = true;
+      _videoReady = false;
+    });
+    _controller.forward(from: 0.0);
+  }
+
+  void _disposeVideoControllerOnce(VideoPlayerController controller) {
+    if (_videoDisposed) return;
+    _videoDisposed = true;
+    if (identical(_videoController, controller)) {
+      _videoController = null;
+    }
+    controller.removeListener(_onVideoTick);
+    unawaited(controller.dispose().catchError((_) {}));
+  }
+
+  void _disposeVideoController() {
+    final controller = _videoController;
+    if (controller == null) return;
+    controller.removeListener(_onVideoTick);
+    if (_videoInitInFlight) {
+      // Defer native release until initialize() returns to prevent double-dispose crashes.
+      _cancelPendingVideo = true;
+      _videoController = null;
+      return;
+    }
+    _disposeVideoControllerOnce(controller);
   }
 
   void _completeOnce() {
     if (_finished || !mounted) return;
     _finished = true;
+    _initTimeoutTimer?.cancel();
+    _disposeVideoController();
     widget.onCompleted();
   }
 
   @override
   void dispose() {
+    _initTimeoutTimer?.cancel();
+    _disposeVideoController();
     _controller.dispose();
+    _fadeOutController.dispose();
     super.dispose();
   }
 
@@ -63,23 +225,126 @@ class _LibraryEntranceOverlayState extends State<LibraryEntranceOverlay>
       key: const ValueKey('library-entrance-overlay'),
       behavior: HitTestBehavior.opaque,
       onTap: _completeOnce,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final t = _controller.value;
-          final doorOpen =
-              Curves.easeOutCubic.transform((t / 0.62).clamp(0.0, 1.0));
-          final curatorApproach =
-              Curves.easeOutCubic.transform(((t - 0.16) / 0.60).clamp(0.0, 1.0));
-          final fadeOut =
-              t > 0.85 ? ((1.0 - t) / 0.15).clamp(0.0, 1.0) : 1.0;
-          final archFade =
-              (1.0 - ((t - 0.58) / 0.28).clamp(0.0, 1.0)).clamp(0.0, 1.0);
+      child: _videoReady && _videoController != null
+          ? _buildVideoEntrance(_videoController!)
+          : _fallbackActive
+              ? _buildFallbackDoorEntrance(context)
+              : _buildVideoLoadingBackdrop(),
+    );
+  }
 
-          final leftAngle = -doorOpen * 1.42;
-          final rightAngle = doorOpen * 1.42;
+  Widget _buildVideoLoadingBackdrop() {
+    return const ColoredBox(
+      color: Color(0xFF1A120B),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          CustomPaint(
+            painter: _HistoricalHallPainter(
+              doorOpen: 0.0,
+              depthScale: 0.94,
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 28,
+            child: Center(
+              child: _SkipEntrancePill(
+                label: 'Toque em qualquer ponto para pular',
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-          return Opacity(
+  Widget _buildVideoEntrance(VideoPlayerController controller) {
+    final videoSize = controller.value.size;
+    final aspectWidth = videoSize.width > 0 ? videoSize.width : 1280.0;
+    final aspectHeight = videoSize.height > 0 ? videoSize.height : 720.0;
+
+    return AnimatedBuilder(
+      animation: _fadeOutController,
+      builder: (context, _) {
+        final fadeOutOpacity =
+            1.0 - Curves.easeInOut.transform(_fadeOutController.value);
+        return ColoredBox(
+          color: const Color(0xFF1A120B),
+          child: Opacity(
+            opacity: fadeOutOpacity.clamp(0.0, 1.0),
+            child: Material(
+              type: MaterialType.transparency,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  SizedBox.expand(
+                    child: FittedBox(
+                      fit: BoxFit.cover,
+                      clipBehavior: Clip.hardEdge,
+                      child: SizedBox(
+                        width: aspectWidth,
+                        height: aspectHeight,
+                        child: VideoPlayer(controller),
+                      ),
+                    ),
+                  ),
+                  IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            const Color(0xFF1A120B).withValues(alpha: 0.22),
+                            Colors.transparent,
+                            const Color(0xFF1A120B).withValues(alpha: 0.48),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 28,
+                    child: Center(
+                      child: _SkipEntrancePill(
+                        label: 'Toque em qualquer ponto para pular',
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFallbackDoorEntrance(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, _) {
+        final t = _controller.value;
+        final doorOpen =
+            Curves.easeOutCubic.transform((t / 0.62).clamp(0.0, 1.0));
+        final curatorApproach =
+            Curves.easeOutCubic.transform(((t - 0.16) / 0.60).clamp(0.0, 1.0));
+        final fadeOut = t > 0.80 ? ((1.0 - t) / 0.20).clamp(0.0, 1.0) : 1.0;
+        final archFade =
+            (1.0 - ((t - 0.58) / 0.28).clamp(0.0, 1.0)).clamp(0.0, 1.0);
+
+        // Positive Y rotation on left leaf and negative Y rotation on right leaf
+        // swing both carved double doors outward toward the reader.
+        final leftAngle = doorOpen * 1.38;
+        final rightAngle = -doorOpen * 1.38;
+
+        return ColoredBox(
+          color: const Color(0xFF1A120B),
+          child: Opacity(
             opacity: fadeOut,
             child: Material(
               type: MaterialType.transparency,
@@ -205,35 +470,45 @@ class _LibraryEntranceOverlayState extends State<LibraryEntranceOverlay>
                   ),
 
                   // 5. Tap-to-skip pill at bottom.
-                  Positioned(
+                  const Positioned(
                     left: 0,
                     right: 0,
                     bottom: 28,
                     child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.55),
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(
-                            color: const Color(0xFFD4A359).withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: const Text(
-                          'Toque em qualquer ponto para entrar',
-                          style: TextStyle(color: Colors.white, fontSize: 12),
-                        ),
+                      child: _SkipEntrancePill(
+                        label: 'Toque em qualquer ponto para entrar',
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-          );
-        },
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SkipEntrancePill extends StatelessWidget {
+  const _SkipEntrancePill({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: const Color(0xFFD4A359).withValues(alpha: 0.35),
+        ),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(color: Colors.white, fontSize: 12),
       ),
     );
   }

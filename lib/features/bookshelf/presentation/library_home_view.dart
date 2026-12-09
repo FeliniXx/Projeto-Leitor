@@ -218,76 +218,103 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
       }
     }
 
-    return Stack(
-      children: [
-        AnimatedOpacity(
-          opacity: showEntrance ? 0.0 : 1.0,
-          duration: const Duration(milliseconds: 520),
-          curve: Curves.easeInOut,
-          child: Scaffold(
-          appBar: AppBar(
-            title: const Text('Estante Inteligente'),
-            actions: [
-              IconButton(
-                key: const ValueKey('shelf-filter-button'),
-                tooltip: 'Filtrar prateleiras',
-                icon: Badge(
-                  isLabelVisible: hasActiveFilter,
-                  child: const Icon(Icons.filter_list_rounded),
-                ),
-                onPressed: _openFilterSheet,
-              ),
-              IconButton(
-                tooltip: 'Busca Semântica & Curador',
-                icon: const Icon(Icons.auto_awesome),
-                onPressed: () => widget.onOpenSemanticSearch?.call(null),
-              ),
-              if (widget.onOpenSplitWorkspace != null)
+    const actionConstraints = BoxConstraints(minWidth: 34, minHeight: 34);
+    const actionPadding = EdgeInsets.symmetric(horizontal: 6);
+
+    return ColoredBox(
+      color: const Color(0xFF1A120B),
+      child: Stack(
+        children: [
+          AnimatedOpacity(
+            opacity: showEntrance ? 0.0 : 1.0,
+            duration: const Duration(milliseconds: 650),
+            curve: Curves.easeInOut,
+            child: Scaffold(
+            appBar: AppBar(
+              title: const Text('Estante Inteligente'),
+              actions: [
                 IconButton(
-                  key: const ValueKey('split-reader-button'),
-                  tooltip: 'Leitura em Tela Dividida',
-                  icon: const Icon(Icons.vertical_split_outlined),
-                  onPressed: widget.onOpenSplitWorkspace,
-                ),
-              IconButton(
-                tooltip: 'Modo Foco (Pomodoro)',
-                icon: const Icon(Icons.timer_outlined),
-                onPressed: widget.onOpenFocusMode,
-              ),
-              IconButton(
-                tooltip: 'Sincronização em Nuvem',
-                icon: const Icon(Icons.cloud_sync_outlined),
-                onPressed: widget.onOpenCloudSync,
-              ),
-              IconButton(
-                tooltip: 'Personalizar Curador',
-                icon: const Icon(Icons.face_retouching_natural),
-                onPressed: widget.onOpenCuratorCustomization,
-              ),
-              IconButton(
-                key: const ValueKey('settings-button'),
-                tooltip: 'Configurações',
-                icon: const Icon(Icons.settings_outlined),
-                onPressed: _openSettings,
-              ),
-            ],
-          ),
-          body: WoodShelfBackground(
-            child: CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(
-                  child: ReadingDeskView(
-                    inProgressBooks:
-                        inProgressAsync.asData?.value ?? const [],
-                    collectionBooks: collectionBooks,
-                    animatePresentation: !showEntrance,
-                    avatarConfig: avatarConfig,
-                    wakeWordEnabled: settings.enableWakeWord,
-                    wakeWordState: wakeState,
-                    onResumeBook: widget.onOpenBook,
-                    onActivateCurator: () => _openCuratorAssistant(),
+                  key: const ValueKey('shelf-filter-button'),
+                  tooltip: 'Filtrar prateleiras',
+                  visualDensity: VisualDensity.compact,
+                  padding: actionPadding,
+                  constraints: actionConstraints,
+                  icon: Badge(
+                    isLabelVisible: hasActiveFilter,
+                    child: const Icon(Icons.filter_list_rounded),
                   ),
+                  onPressed: _openFilterSheet,
                 ),
+                IconButton(
+                  tooltip: 'Busca Semântica & Curador',
+                  visualDensity: VisualDensity.compact,
+                  padding: actionPadding,
+                  constraints: actionConstraints,
+                  icon: const Icon(Icons.auto_awesome),
+                  onPressed: () => widget.onOpenSemanticSearch?.call(null),
+                ),
+                if (widget.onOpenSplitWorkspace != null)
+                  IconButton(
+                    key: const ValueKey('split-reader-button'),
+                    tooltip: 'Leitura em Tela Dividida',
+                    visualDensity: VisualDensity.compact,
+                    padding: actionPadding,
+                    constraints: actionConstraints,
+                    icon: const Icon(Icons.vertical_split_outlined),
+                    onPressed: widget.onOpenSplitWorkspace,
+                  ),
+                IconButton(
+                  tooltip: 'Modo Foco (Pomodoro)',
+                  visualDensity: VisualDensity.compact,
+                  padding: actionPadding,
+                  constraints: actionConstraints,
+                  icon: const Icon(Icons.timer_outlined),
+                  onPressed: widget.onOpenFocusMode,
+                ),
+                IconButton(
+                  tooltip: 'Sincronização em Nuvem',
+                  visualDensity: VisualDensity.compact,
+                  padding: actionPadding,
+                  constraints: actionConstraints,
+                  icon: const Icon(Icons.cloud_sync_outlined),
+                  onPressed: widget.onOpenCloudSync,
+                ),
+                IconButton(
+                  tooltip: 'Personalizar Curador',
+                  visualDensity: VisualDensity.compact,
+                  padding: actionPadding,
+                  constraints: actionConstraints,
+                  icon: const Icon(Icons.face_retouching_natural),
+                  onPressed: widget.onOpenCuratorCustomization,
+                ),
+                IconButton(
+                  key: const ValueKey('settings-button'),
+                  tooltip: 'Configurações',
+                  visualDensity: VisualDensity.compact,
+                  padding: actionPadding,
+                  constraints: actionConstraints,
+                  icon: const Icon(Icons.settings_outlined),
+                  onPressed: _openSettings,
+                ),
+              ],
+            ),
+            body: WoodShelfBackground(
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: ReadingDeskView(
+                      inProgressBooks:
+                          inProgressAsync.asData?.value ?? const [],
+                      collectionBooks: collectionBooks,
+                      animatePresentation: !showEntrance,
+                      avatarConfig: avatarConfig,
+                      wakeWordEnabled: settings.enableWakeWord,
+                      wakeWordState: wakeState,
+                      onResumeBook: widget.onOpenBook,
+                      onActivateCurator: () => _openCuratorAssistant(),
+                      onImportPdf: widget.onImportPdf,
+                    ),
+                  ),
                 if (hasActiveFilter)
                   SliverToBoxAdapter(
                     child: _ActiveFilterStrip(
@@ -316,6 +343,14 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
                 ...groupsAsync.when(
                   data: (groups) {
                     if (groups.isEmpty) {
+                      if (!hasActiveFilter) {
+                        return const [
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: _DecorativeEmptyShelfPlaceholder(),
+                          ),
+                        ];
+                      }
                       return [
                         const SliverFillRemaining(
                           hasScrollBody: false,
@@ -393,7 +428,105 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
               },
             ),
           ),
-      ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DecorativeEmptyShelfPlaceholder extends StatelessWidget {
+  const _DecorativeEmptyShelfPlaceholder();
+
+  static const _decorPalette = [
+    Color(0xFF7C3238),
+    Color(0xFF2F5D50),
+    Color(0xFF2C4364),
+    Color(0xFFB07D3B),
+    Color(0xFF8E4A2D),
+    Color(0xFF5A6B3F),
+    Color(0xFF5D3B5E),
+    Color(0xFF3E615B),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 88),
+        child: Container(
+          key: const ValueKey('decorative-empty-shelf'),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+          decoration: BoxDecoration(
+            color: const Color(0xFF3B2415).withValues(alpha: 0.90),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: const Color(0xFF8C6642).withValues(alpha: 0.65),
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.16),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                height: 62,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    for (var i = 0; i < _decorPalette.length; i++)
+                      Container(
+                        width: 18.0 + (i % 3) * 3.0,
+                        height: 44.0 + ((i * 5) % 16),
+                        margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                        decoration: BoxDecoration(
+                          color: _decorPalette[i],
+                          borderRadius: BorderRadius.circular(2.5),
+                          border: Border.all(
+                            color: const Color(0xFF1F120A),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Align(
+                          alignment: const Alignment(0, -0.65),
+                          child: Container(
+                            height: 2.5,
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            color: const Color(0xFFE0B873)
+                                .withValues(alpha: 0.78),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              Container(
+                height: 8,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF7B502F),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Nenhum livro encontrado nas prateleiras.\nImporte um PDF para substituir os livros decorativos pelo seu acervo.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: Color(0xFFF6EFE2),
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

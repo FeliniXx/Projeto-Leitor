@@ -28,7 +28,17 @@
 -dontwarn com.google.errorprone.annotations.**
 -dontwarn javax.annotation.**
 
-# Keep Google ML Kit Text Recognition (on-device bundled OCR)
+# Keep Google ML Kit Text Recognition & Common Component Registrars
 -keep class com.google.mlkit.vision.text.** { *; }
 -keep class com.google.mlkit.vision.common.** { *; }
+-keep class com.google.mlkit.common.** { *; }
+-keep class com.google.firebase.components.** { *; }
 -dontwarn com.google.mlkit.**
+
+# Keep VideoPlayer (ExoPlayer / Media3) & FilePicker & Dart JNI bridges
+-keep class io.flutter.plugins.videoplayer.** { *; }
+-keep class androidx.media3.** { *; }
+-dontwarn androidx.media3.**
+-keep class com.mr.flutter.plugin.filepicker.** { *; }
+-keep class com.github.dart_lang.jni.** { *; }
+-keep class com.github.dart_lang.jni_flutter.** { *; }
