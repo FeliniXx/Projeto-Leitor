@@ -246,6 +246,7 @@ void main() {
                   bookId: _bookId,
                   toc: const Text('conteúdo do sumário'),
                   onSelectBookmarkPage: (page) => selected = page,
+                  onSelectAnnotationPage: (_) {},
                 ),
               ),
               child: const Text('abrir'),

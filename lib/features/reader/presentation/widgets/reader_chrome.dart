@@ -554,7 +554,7 @@ class _TopReaderBar extends StatelessWidget {
                       icon: Icon(Icons.menu_book_outlined, color: foregroundColor),
                     ),
                   IconButton(
-                    tooltip: 'Sumário & Marcadores',
+                    tooltip: 'Sumário, marcadores e anotações',
                     onPressed: onOpenToc,
                     icon: Icon(Icons.toc, color: foregroundColor),
                   ),

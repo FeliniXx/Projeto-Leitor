@@ -6,6 +6,9 @@ import 'sync_queue_compactor.dart';
 
 part 'annotations_dao.g.dart';
 
+/// Handwriting on one page, without loading the stroke geometry.
+typedef InkPageSummary = ({int pageNumber, int strokeCount, int createdAt});
+
 @DriftAccessor(tables: [Annotations, StickyNotes, SyncQueueEntries])
 class AnnotationsDao extends DatabaseAccessor<AppDatabase>
     with _$AnnotationsDaoMixin {
@@ -31,6 +34,69 @@ class AnnotationsDao extends DatabaseAccessor<AppDatabase>
               tbl.deletedAt.isNull())
           ..orderBy([(tbl) => OrderingTerm.asc(tbl.createdAt)]))
         .watch();
+  }
+
+  /// Watch every active text highlight of a book, ordered by page.
+  Stream<List<Annotation>> watchBookHighlights(String bookId) {
+    return (select(annotations)
+          ..where((tbl) =>
+              tbl.bookId.equals(bookId) &
+              tbl.kind.equals(AnnotationKind.magneticHighlight.storageValue) &
+              tbl.deletedAt.isNull())
+          ..orderBy([
+            (tbl) => OrderingTerm.asc(tbl.pageNumber),
+            (tbl) => OrderingTerm.asc(tbl.createdAt),
+          ]))
+        .watch();
+  }
+
+  /// Watch every active sticky note of a book, ordered by page.
+  Stream<List<StickyNote>> watchBookStickyNotes(String bookId) {
+    return (select(stickyNotes)
+          ..where((tbl) => tbl.bookId.equals(bookId) & tbl.deletedAt.isNull())
+          ..orderBy([
+            (tbl) => OrderingTerm.asc(tbl.pageNumber),
+            (tbl) => OrderingTerm.asc(tbl.createdAt),
+          ]))
+        .watch();
+  }
+
+  /// Watch which pages of a book have handwriting and how many strokes each.
+  Stream<List<InkPageSummary>> watchBookInkPages(String bookId) {
+    final strokes = annotations.id.count();
+    final firstCreated = annotations.createdAt.min();
+    final query = selectOnly(annotations)
+      ..addColumns([annotations.pageNumber, strokes, firstCreated])
+      ..where(annotations.bookId.equals(bookId) &
+          annotations.kind.equals(AnnotationKind.freehandInk.storageValue) &
+          annotations.deletedAt.isNull())
+      ..groupBy([annotations.pageNumber])
+      ..orderBy([OrderingTerm.asc(annotations.pageNumber)]);
+    return query
+        .map(
+          (row) => (
+            pageNumber: row.read(annotations.pageNumber)!,
+            strokeCount: row.read(strokes)!,
+            createdAt: row.read(firstCreated)!,
+          ),
+        )
+        .watch();
+  }
+
+  /// Soft deletes all handwriting on a page, keeping highlights and notes.
+  Future<void> softDeleteInkOnPage(String bookId, int pageNumber) {
+    return transaction(() async {
+      final strokes = await (select(annotations)
+            ..where((tbl) =>
+                tbl.bookId.equals(bookId) &
+                tbl.pageNumber.equals(pageNumber) &
+                tbl.kind.equals(AnnotationKind.freehandInk.storageValue) &
+                tbl.deletedAt.isNull()))
+          .get();
+      for (final stroke in strokes) {
+        await softDeleteAnnotation(stroke.id);
+      }
+    });
   }
 
   /// Inserts a new annotation and enqueues sync.

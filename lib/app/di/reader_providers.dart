@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/app_database.dart';
+import '../../core/database/daos/annotations_dao.dart';
 import '../../core/database/daos/books_dao.dart';
 import '../../features/reader/application/reader_controller.dart';
 import '../../features/reader/domain/reader_pane_state.dart';
@@ -39,6 +40,24 @@ final readerControllerProvider = Provider.autoDispose
 final bookBookmarksProvider =
     StreamProvider.autoDispose.family<List<Bookmark>, String>((ref, bookId) {
   return ref.watch(bookmarksDaoProvider).watchBookBookmarks(bookId);
+});
+
+/// Live text highlights of one book, ordered by page.
+final bookHighlightsProvider =
+    StreamProvider.autoDispose.family<List<Annotation>, String>((ref, bookId) {
+  return ref.watch(annotationsDaoProvider).watchBookHighlights(bookId);
+});
+
+/// Live sticky notes of one book, ordered by page.
+final bookStickyNotesProvider =
+    StreamProvider.autoDispose.family<List<StickyNote>, String>((ref, bookId) {
+  return ref.watch(annotationsDaoProvider).watchBookStickyNotes(bookId);
+});
+
+/// Pages of one book that have handwriting.
+final bookInkPagesProvider = StreamProvider.autoDispose
+    .family<List<InkPageSummary>, String>((ref, bookId) {
+  return ref.watch(annotationsDaoProvider).watchBookInkPages(bookId);
 });
 
 /// Tracks active book IDs currently open in single or multi-document reader

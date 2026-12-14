@@ -368,6 +368,11 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
           isDoublePage: isDoublePage,
           jumpSource: 'bookmark',
         ),
+        onSelectAnnotationPage: (page) => _jumpToPage(
+          page,
+          isDoublePage: isDoublePage,
+          jumpSource: 'annotation',
+        ),
       ),
     );
   }

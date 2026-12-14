@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app/di/core_providers.dart';
 import 'app/theme/reading_themes.dart';
 import 'core/database/app_database.dart';
+import 'core/database/daos/annotations_dao.dart';
 import 'core/database/daos/bookmarks_dao.dart';
 import 'core/database/daos/books_dao.dart';
 import 'features/bookshelf/presentation/library_home_view.dart';
@@ -44,6 +45,9 @@ void main() {
         }),
         booksDaoProvider.overrideWith(
           (ref) => _PreviewBooksDao(ref.watch(appDatabaseProvider)),
+        ),
+        annotationsDaoProvider.overrideWith(
+          (ref) => _PreviewAnnotationsDao(ref.watch(appDatabaseProvider)),
         ),
         bookmarksDaoProvider.overrideWith(
           (ref) => _PreviewBookmarksDao(ref.watch(appDatabaseProvider)),
@@ -240,6 +244,8 @@ class _PreviewReaderState extends ConsumerState<_PreviewReader> {
                     ),
                     onSelectBookmarkPage: (page) =>
                         _jump(controller, page, 'bookmark'),
+                    onSelectAnnotationPage: (page) =>
+                        _jump(controller, page, 'annotation'),
                   ),
                 ),
               ),
@@ -260,6 +266,102 @@ class _PreviewBooksDao extends BooksDao {
     required int currentPage,
     int additionalSeconds = 0,
   }) async {}
+}
+
+/// Sample annotations for every book, kept until the page is reloaded.
+class _PreviewAnnotationsDao extends AnnotationsDao {
+  _PreviewAnnotationsDao(super.db);
+
+  final _changes = StreamController<void>.broadcast();
+  final _highlights = [
+    for (final (id, page, color, text) in [
+      (
+        'h1',
+        3,
+        '#FFE066',
+        'Trecho destacado de exemplo, com texto longo o bastante para ocupar mais de uma linha na lista.',
+      ),
+      ('h2', 41, '#A7F3D0', 'Outro trecho destacado.'),
+    ])
+      Annotation(
+        id: id,
+        bookId: '',
+        pageNumber: page,
+        kind: 'magnetic_highlight',
+        colorHex: color,
+        strokeWidth: 12,
+        opacity: 1,
+        geometryJson: '{}',
+        boundsMinX: 0,
+        boundsMinY: 0,
+        boundsMaxX: 0,
+        boundsMaxY: 0,
+        extractedText: text,
+        createdAt: 1,
+        updatedAt: 1,
+      ),
+  ];
+  final _notes = [
+    for (final (id, page, text) in [
+      ('n1', 3, 'Comparar com o capítulo final'),
+      ('n2', 58, ''),
+    ])
+      StickyNote(
+        id: id,
+        bookId: '',
+        pageNumber: page,
+        relX: 0.5,
+        relY: 0.5,
+        colorHex: '#FFF3A8',
+        content: text,
+        createdAt: 2,
+        updatedAt: 2,
+      ),
+  ];
+  final List<InkPageSummary> _ink = [
+    (pageNumber: 41, strokeCount: 12, createdAt: 3),
+  ];
+
+  Stream<List<T>> _watch<T>(List<T> items) async* {
+    yield [...items];
+    yield* _changes.stream.map((_) => [...items]);
+  }
+
+  @override
+  Stream<List<Annotation>> watchBookHighlights(String bookId) =>
+      _watch(_highlights);
+
+  @override
+  Stream<List<StickyNote>> watchBookStickyNotes(String bookId) =>
+      _watch(_notes);
+
+  @override
+  Stream<List<InkPageSummary>> watchBookInkPages(String bookId) => _watch(_ink);
+
+  @override
+  Future<void> softDeleteAnnotation(String id) async {
+    _highlights.removeWhere((h) => h.id == id);
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> softDeleteInkOnPage(String bookId, int pageNumber) async {
+    _ink.removeWhere((ink) => ink.pageNumber == pageNumber);
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> softDeleteStickyNote(String id) async {
+    _notes.removeWhere((n) => n.id == id);
+    _changes.add(null);
+  }
+
+  @override
+  Future<void> updateStickyNoteContent(String id, String content) async {
+    final index = _notes.indexWhere((n) => n.id == id);
+    _notes[index] = _notes[index].copyWith(content: content);
+    _changes.add(null);
+  }
 }
 
 /// Keeps bookmarks in memory until the page is reloaded.

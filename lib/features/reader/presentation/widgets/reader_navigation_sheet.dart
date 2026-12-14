@@ -6,8 +6,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../app/di/core_providers.dart';
 import '../../../../app/theme/reading_themes.dart';
 import '../../../../core/database/app_database.dart';
+import 'confirm_removal_dialog.dart';
+import 'reader_annotations_tab.dart';
 
-/// Reader sheet with two tabs: the table of contents and the book's bookmarks.
+/// Reader sheet with the table of contents, bookmarks and annotations.
 ///
 /// Kept free of `package:pdfrx` imports so VM widget tests run cleanly.
 class ReaderNavigationSheet extends StatelessWidget {
@@ -16,24 +18,29 @@ class ReaderNavigationSheet extends StatelessWidget {
     required this.bookId,
     required this.toc,
     required this.onSelectBookmarkPage,
+    required this.onSelectAnnotationPage,
   });
 
   final String bookId;
   final Widget toc;
   final ValueChanged<int> onSelectBookmarkPage;
+  final ValueChanged<int> onSelectAnnotationPage;
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.75,
         child: Column(
           children: [
             const TabBar(
+              // Three labels must fit on narrow phones with enlarged text.
+              labelPadding: EdgeInsets.symmetric(horizontal: 4),
               tabs: [
                 Tab(text: 'Sumário'),
                 Tab(text: 'Marcadores'),
+                Tab(text: 'Anotações'),
               ],
             ),
             Expanded(
@@ -43,6 +50,10 @@ class ReaderNavigationSheet extends StatelessWidget {
                   _BookmarksTab(
                     bookId: bookId,
                     onSelectPage: onSelectBookmarkPage,
+                  ),
+                  ReaderAnnotationsTab(
+                    bookId: bookId,
+                    onSelectPage: onSelectAnnotationPage,
                   ),
                 ],
               ),
@@ -86,24 +97,12 @@ class _BookmarksTab extends ConsumerWidget {
     Bookmark bookmark,
   ) async {
     final dao = ref.read(bookmarksDaoProvider);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Remover marcador?'),
-        content: Text('"${bookmark.label}", página ${bookmark.pageNumber}.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Remover'),
-          ),
-        ],
-      ),
+    final confirmed = await confirmRemoval(
+      context,
+      title: 'Remover marcador?',
+      description: '"${bookmark.label}", página ${bookmark.pageNumber}.',
     );
-    if (confirmed == true) await dao.softDeleteBookmark(bookmark.id);
+    if (confirmed) await dao.softDeleteBookmark(bookmark.id);
   }
 
   @override
