@@ -218,6 +218,14 @@ class _LibraryFilterSheetState extends ConsumerState<LibraryFilterSheet> {
                   });
                 },
               ),
+              if (authors.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 4),
+                  child: Text(
+                    'Nenhum autor detectado ainda — use "Reanalisar autores e títulos" em Configurações.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String?>(
                 key: const ValueKey('filter-dropdown-tag'),

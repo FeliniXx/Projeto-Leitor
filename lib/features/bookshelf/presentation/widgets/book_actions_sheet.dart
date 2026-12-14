@@ -31,6 +31,8 @@ class BookActionsSheet extends ConsumerStatefulWidget {
 }
 
 class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
+  late String _title = widget.item.book.title;
+  late String? _author = widget.item.book.author;
   late bool _isFavorite = widget.item.book.isFavorite;
   late bool _isToRead = widget.item.book.isToRead;
   late String? _seriesName = widget.item.book.seriesName;
@@ -81,6 +83,30 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
           _seriesName = result.seriesName;
           _seriesIndex = result.seriesName == null ? null : result.seriesIndex;
           _preferredTtsLang = result.preferredTtsLanguage;
+        });
+      }
+    }
+  }
+
+  Future<void> _editTitleAndAuthor() async {
+    final result = await showDialog<_MetadataEditResult>(
+      context: context,
+      builder: (_) => _MetadataEditDialog(
+        initialTitle: _title,
+        initialAuthor: _author,
+      ),
+    );
+    if (result != null && mounted) {
+      await ref.read(booksDaoProvider).updateBookMetadata(
+            bookId: widget.item.book.id,
+            title: result.title,
+            author: result.author,
+            clearAuthor: result.author == null,
+          );
+      if (mounted) {
+        setState(() {
+          _title = result.title;
+          _author = result.author;
         });
       }
     }
@@ -283,7 +309,7 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                book.title,
+                _title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -292,13 +318,23 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                '${book.author ?? 'Autor desconhecido'} • '
+                '${_author ?? 'Autor desconhecido'} • '
                 'p. $currentPage/${book.pageCount > 0 ? book.pageCount : '?'} • '
                 '${_isDownloaded ? 'PDF offline' : 'Somente nuvem/offloaded'}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 12),
               const Divider(height: 1),
+              ListTile(
+                key: const ValueKey('action-edit-metadata'),
+                leading: const Icon(Icons.badge_outlined),
+                title: const Text('Editar título e autor'),
+                subtitle: Text(_author ?? 'Definir autor manualmente'),
+                trailing: const Icon(Icons.edit_outlined, size: 18),
+                onTap: isTransferring
+                    ? null
+                    : () => unawaited(_editTitleAndAuthor()),
+              ),
               SwitchListTile(
                 key: const ValueKey('action-toggle-favorite'),
                 secondary: const Icon(Icons.star_outline_rounded),
@@ -438,6 +474,91 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _MetadataEditResult {
+  const _MetadataEditResult({
+    required this.title,
+    this.author,
+  });
+
+  final String title;
+  final String? author;
+}
+
+class _MetadataEditDialog extends StatefulWidget {
+  const _MetadataEditDialog({
+    required this.initialTitle,
+    this.initialAuthor,
+  });
+
+  final String initialTitle;
+  final String? initialAuthor;
+
+  @override
+  State<_MetadataEditDialog> createState() => _MetadataEditDialogState();
+}
+
+class _MetadataEditDialogState extends State<_MetadataEditDialog> {
+  late final TextEditingController _titleCtrl =
+      TextEditingController(text: widget.initialTitle);
+  late final TextEditingController _authorCtrl =
+      TextEditingController(text: widget.initialAuthor ?? '');
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _authorCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Editar título e autor'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const ValueKey('field-book-title'),
+            controller: _titleCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Título do livro',
+            ),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('field-book-author'),
+            controller: _authorCtrl,
+            decoration: const InputDecoration(
+              labelText: 'Autor(a)',
+              hintText: 'Ex.: Ítalo Marsili',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          key: const ValueKey('btn-save-book-metadata'),
+          onPressed: () {
+            final cleanTitle = _titleCtrl.text.trim();
+            final cleanAuthor = _authorCtrl.text.trim();
+            Navigator.of(context).pop(
+              _MetadataEditResult(
+                title: cleanTitle.isEmpty ? widget.initialTitle : cleanTitle,
+                author: cleanAuthor.isEmpty ? null : cleanAuthor,
+              ),
+            );
+          },
+          child: const Text('Salvar'),
+        ),
+      ],
     );
   }
 }

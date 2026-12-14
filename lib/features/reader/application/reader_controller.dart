@@ -12,6 +12,7 @@ import '../../../core/database/tables/tables.dart';
 import '../../annotations/domain/ink_stroke.dart';
 import '../domain/chapter_progress_calculator.dart';
 import '../domain/navigation_jump_history.dart';
+import '../domain/page_turn_mode.dart';
 import '../domain/pdf_page_crop_calculator.dart';
 
 /// Immutable snapshot of active S Pen / sticky-note tool settings so updates
@@ -92,6 +93,7 @@ class ReaderController extends ChangeNotifier {
     this.initialTtsSegmentIndex,
     bool initialStylusOnlyMode = true,
     bool initialShowOverlay = false,
+    PageTurnMode initialPageTurnMode = PageTurnMode.curl,
     ValueChanged<double>? onPersistBrightness,
     Duration brightnessDebounceDuration = const Duration(milliseconds: 500),
     Uuid? uuid,
@@ -111,7 +113,8 @@ class ReaderController extends ChangeNotifier {
         toolState = ValueNotifier<ReaderToolState>(
           ReaderToolState(stylusOnlyMode: initialStylusOnlyMode),
         ),
-        preferredTtsLanguage = ValueNotifier<String?>(initialTtsLanguage) {
+        preferredTtsLanguage = ValueNotifier<String?>(initialTtsLanguage),
+        pageTurnModeNotifier = ValueNotifier<PageTurnMode>(initialPageTurnMode) {
     _sessionStopwatch.start();
   }
 
@@ -153,6 +156,7 @@ class ReaderController extends ChangeNotifier {
   final ValueNotifier<List<ChapterOutlineEntry>> outlineEntries =
       ValueNotifier<List<ChapterOutlineEntry>>(const []);
   final ValueNotifier<String?> preferredTtsLanguage;
+  final ValueNotifier<PageTurnMode> pageTurnModeNotifier;
 
   int _currentPage;
   int _totalPages;
@@ -162,6 +166,7 @@ class ReaderController extends ChangeNotifier {
   int get currentPage => _currentPage;
   int get totalPages => _totalPages;
   ReadingColorProfile get colorProfile => colorProfileNotifier.value;
+  PageTurnMode get pageTurnMode => pageTurnModeNotifier.value;
   bool get showOverlay => _showOverlay;
   bool get showTtsPanel => _showTtsPanel;
   bool? get doublePageOverride => doublePageOverrideNotifier.value;
@@ -328,6 +333,12 @@ class ReaderController extends ChangeNotifier {
   void setColorProfile(ReadingColorProfile profile) {
     if (colorProfileNotifier.value == profile) return;
     colorProfileNotifier.value = profile;
+    if (!_disposed) notifyListeners();
+  }
+
+  void setPageTurnMode(PageTurnMode mode) {
+    if (pageTurnModeNotifier.value == mode) return;
+    pageTurnModeNotifier.value = mode;
     if (!_disposed) notifyListeners();
   }
 
@@ -620,6 +631,7 @@ class ReaderController extends ChangeNotifier {
     backJumpTarget.dispose();
     outlineEntries.dispose();
     preferredTtsLanguage.dispose();
+    pageTurnModeNotifier.dispose();
     super.dispose();
   }
 }

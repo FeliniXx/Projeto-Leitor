@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/di/core_providers.dart';
 import '../../../app/theme/reading_themes.dart';
 import '../../curator_search/domain/wake_word_engine.dart';
+import '../../reader/domain/page_turn_mode.dart';
 
 /// Locally persisted Settings screen covering entrance animation, offline
 /// `"Hey, Curador!"` wake-word microphone control, S Pen stylus-only mode,
@@ -15,10 +16,12 @@ class SettingsScreen extends ConsumerStatefulWidget {
     super.key,
     this.onOpenCloudSync,
     this.onRegenerateCovers,
+    this.onReanalyzeMetadata,
   });
 
   final VoidCallback? onOpenCloudSync;
   final Future<int> Function()? onRegenerateCovers;
+  final Future<int> Function()? onReanalyzeMetadata;
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
@@ -44,6 +47,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         _cacheStatusMessage = count > 0
             ? '$count capa(s) atualizada(s) em alta definição.'
             : 'Nenhuma capa local encontrada para atualizar.';
+      });
+    } finally {
+      if (mounted) setState(() => _runningCacheCleanup = false);
+    }
+  }
+
+  Future<void> _reanalyzeMetadataNow() async {
+    final callback = widget.onReanalyzeMetadata;
+    if (callback == null || _runningCacheCleanup) return;
+    setState(() {
+      _runningCacheCleanup = true;
+      _cacheStatusMessage = null;
+    });
+    try {
+      final count = await callback();
+      if (!mounted) return;
+      setState(() {
+        _cacheStatusMessage = count > 0
+            ? '$count livro(s) atualizado(s) com título/autor.'
+            : 'Nenhum novo autor ou título encontrado nos PDFs locais.';
       });
     } finally {
       if (mounted) setState(() => _runningCacheCleanup = false);
@@ -231,14 +254,59 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const _SectionHeader('Leitor PDF & S Pen'),
           Card(
             color: AppPalettes.warmWoodLight,
-            child: SwitchListTile(
-              key: const ValueKey('toggle-stylus-only'),
-              title: const Text('Modo somente caneta (S Pen) para anotar'),
-              subtitle: const Text(
-                'Ignora toques de dedo/palma durante escrita e destaque magnético.',
-              ),
-              value: settings.stylusOnlyAnnotation,
-              onChanged: (v) => unawaited(notifier.setStylusOnlyAnnotation(v)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SwitchListTile(
+                  key: const ValueKey('toggle-stylus-only'),
+                  title: const Text('Modo somente caneta (S Pen) para anotar'),
+                  subtitle: const Text(
+                    'Ignora toques de dedo/palma durante escrita e destaque magnético.',
+                  ),
+                  value: settings.stylusOnlyAnnotation,
+                  onChanged: (v) =>
+                      unawaited(notifier.setStylusOnlyAnnotation(v)),
+                ),
+                const Divider(height: 1),
+                Padding(
+                  key: const ValueKey('settings-page-turn-section'),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Transição de página',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final mode in PageTurnMode.values)
+                            ChoiceChip(
+                              key: ValueKey(
+                                'chip-page-turn-${mode.storageValue}',
+                              ),
+                              label: Text(mode.shortLabel),
+                              selected: settings.pageTurnMode == mode,
+                              onSelected: (_) =>
+                                  unawaited(notifier.setPageTurnMode(mode)),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        settings.pageTurnMode.description,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
@@ -306,6 +374,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               : _regenerateCoversNow,
                           icon: const Icon(Icons.photo_library_outlined),
                           label: const Text('Atualizar capas em alta definição'),
+                        ),
+                      if (widget.onReanalyzeMetadata != null)
+                        OutlinedButton.icon(
+                          key: const ValueKey('btn-reanalyze-metadata'),
+                          onPressed: _runningCacheCleanup
+                              ? null
+                              : _reanalyzeMetadataNow,
+                          icon: const Icon(Icons.manage_search_outlined),
+                          label: const Text('Reanalisar autores e títulos'),
                         ),
                     ],
                   ),

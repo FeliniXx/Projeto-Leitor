@@ -1,8 +1,11 @@
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
 
+import '../domain/pdf_document_metadata_parser.dart';
 import '../domain/pdf_metadata_extractor.dart';
 import '../domain/spine_color_extractor.dart';
 
@@ -18,14 +21,35 @@ class PdfiumMetadataExtractor implements PdfMetadataExtractor {
     required String fallbackFileName,
     required String fileHash,
   }) async {
+    final headerAndTrailer = await _readHeaderAndTrailerSlices(pdfPath);
     final document = await PdfDocument.openFile(pdfPath);
     try {
       final pageCount = document.pages.length;
-      final cleanTitle = _humanizeFileName(fallbackFileName);
+      final frontPagesText = <String>[];
+      final samplePages = math.min(6, pageCount);
+      for (var i = 0; i < samplePages; i++) {
+        try {
+          final pageText =
+              await document.pages[i].loadStructuredText(ensureLoaded: true);
+          if (pageText.fullText.trim().isNotEmpty) {
+            frontPagesText.add(pageText.fullText);
+          }
+        } catch (_) {
+          // Scanned or protected page without structured text layer.
+        }
+      }
+
+      final identity = PdfDocumentMetadataParser.resolve(
+        fallbackFileName: fallbackFileName,
+        rawHeaderBytes: headerAndTrailer.header,
+        rawTrailerBytes: headerAndTrailer.trailer,
+        frontPagesText: frontPagesText,
+      );
 
       if (pageCount == 0) {
         return ExtractedPdfMetadata(
-          title: cleanTitle,
+          title: identity.title,
+          author: identity.author,
           pageCount: 0,
           spineColorHex: SpineColorExtractor.fallbackForSeed(fileHash),
         );
@@ -44,7 +68,8 @@ class PdfiumMetadataExtractor implements PdfMetadataExtractor {
 
       if (pdfImage == null) {
         return ExtractedPdfMetadata(
-          title: cleanTitle,
+          title: identity.title,
+          author: identity.author,
           pageCount: pageCount,
           spineColorHex: SpineColorExtractor.fallbackForSeed(fileHash),
         );
@@ -61,7 +86,8 @@ class PdfiumMetadataExtractor implements PdfMetadataExtractor {
             await uiImage.toByteData(format: ui.ImageByteFormat.png);
 
         return ExtractedPdfMetadata(
-          title: cleanTitle,
+          title: identity.title,
+          author: identity.author,
           pageCount: pageCount,
           spineColorHex: spineHex,
           coverPngBytes: byteData?.buffer.asUint8List(),
@@ -75,9 +101,32 @@ class PdfiumMetadataExtractor implements PdfMetadataExtractor {
     }
   }
 
-  static String _humanizeFileName(String fileName) {
-    final withoutExt = p.basenameWithoutExtension(fileName);
-    final normalized = withoutExt.replaceAll(RegExp(r'[_-]+'), ' ').trim();
-    return normalized.isEmpty ? 'Livro sem título' : normalized;
+  static Future<({Uint8List? header, Uint8List? trailer})>
+      _readHeaderAndTrailerSlices(String pdfPath) async {
+    try {
+      final file = File(pdfPath);
+      if (!await file.exists()) return (header: null, trailer: null);
+      final raf = await file.open();
+      try {
+        final length = await raf.length();
+        if (length <= 0) return (header: null, trailer: null);
+
+        final headerLen = math.min(65536, length);
+        await raf.setPosition(0);
+        final header = await raf.read(headerLen);
+
+        Uint8List? trailer;
+        if (length > headerLen) {
+          final trailerLen = math.min(131072, length);
+          await raf.setPosition(length - trailerLen);
+          trailer = await raf.read(trailerLen);
+        }
+        return (header: header, trailer: trailer);
+      } finally {
+        await raf.close();
+      }
+    } catch (_) {
+      return (header: null, trailer: null);
+    }
   }
 }

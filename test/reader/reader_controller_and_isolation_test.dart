@@ -14,6 +14,7 @@ import 'package:projeto_leitor/features/annotations/domain/text_line_index.dart'
 import 'package:projeto_leitor/features/annotations/presentation/annotation_canvas_layer.dart';
 import 'package:projeto_leitor/features/bookshelf/domain/library_filter_state.dart';
 import 'package:projeto_leitor/features/reader/application/reader_controller.dart';
+import 'package:projeto_leitor/features/reader/domain/page_turn_mode.dart';
 import 'package:projeto_leitor/features/reader/presentation/widgets/reader_guide_overlay.dart';
 import 'package:projeto_leitor/features/reader/presentation/widgets/reader_overlays_stack.dart';
 import 'package:projeto_leitor/features/settings/domain/app_settings.dart';
@@ -144,6 +145,15 @@ void main() {
         // Explicit color profile change notifies colorProfileNotifier cleanly.
         controller.setColorProfile(ReadingColorProfile.sepia);
         expect(colorNotifications, equals(1));
+
+        // PageTurnMode switching updates pageTurnModeNotifier & controller listeners.
+        var pageTurnNotifications = 0;
+        controller.pageTurnModeNotifier
+            .addListener(() => pageTurnNotifications++);
+        controller.setPageTurnMode(PageTurnMode.slideVertical);
+        expect(controller.pageTurnMode, equals(PageTurnMode.slideVertical));
+        expect(pageTurnNotifications, equals(1));
+        expect(controllerNotifications, equals(4));
 
         final progress = await (db.select(db.readingProgresses)
               ..where((t) => t.bookId.equals('book-reader-test')))

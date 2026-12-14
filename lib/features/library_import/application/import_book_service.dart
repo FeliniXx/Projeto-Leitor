@@ -10,6 +10,7 @@ import '../../../core/database/daos/books_dao.dart';
 import '../../../core/database/tables/tables.dart';
 import '../../../core/storage/file_vault.dart';
 import '../../ai_indexing/application/book_indexing_pipeline.dart';
+import '../domain/pdf_document_metadata_parser.dart';
 import '../domain/pdf_metadata_extractor.dart';
 
 /// Outcome of importing a local PDF into the offline library.
@@ -123,6 +124,53 @@ class ImportBookService {
         updated++;
       } catch (_) {
         // Keep existing cover if a single PDF cannot be re-rendered.
+      }
+    }
+    return updated;
+  }
+
+  /// Re-inspects all locally stored PDFs to extract real author names and
+  /// clean titles (for books imported before metadata/CIP parsing was added).
+  Future<int> reanalyzeAllBooksMetadata() async {
+    final localBooks = await _booksDao.listDownloadedBooksLeastRecentlyRead();
+    var updated = 0;
+    for (final item in localBooks) {
+      final pdfPath = item.book.localPdfPath;
+      if (pdfPath == null) continue;
+      final file = File(pdfPath);
+      if (!await file.exists()) continue;
+      try {
+        final metadata = await _metadataExtractor.extract(
+          pdfPath: pdfPath,
+          fallbackFileName: '${item.book.title}.pdf',
+          fileHash: item.book.fileHash,
+        );
+
+        final currentTitle = item.book.title;
+        final currentAuthor = item.book.author?.trim();
+        final nextAuthor = metadata.author?.trim();
+
+        final shouldUpdateAuthor = nextAuthor != null &&
+            nextAuthor.isNotEmpty &&
+            (currentAuthor == null ||
+                currentAuthor.isEmpty ||
+                currentAuthor != nextAuthor);
+
+        final shouldUpdateTitle =
+            PdfDocumentMetadataParser.looksLikeRawFilenameTitle(currentTitle) &&
+                metadata.title.isNotEmpty &&
+                metadata.title != currentTitle;
+
+        if (!shouldUpdateAuthor && !shouldUpdateTitle) continue;
+
+        await _booksDao.updateBookMetadata(
+          bookId: item.book.id,
+          title: shouldUpdateTitle ? metadata.title : null,
+          author: shouldUpdateAuthor ? nextAuthor : null,
+        );
+        updated++;
+      } catch (_) {
+        // Skip unreadable PDFs without interrupting the batch.
       }
     }
     return updated;

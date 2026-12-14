@@ -5,9 +5,12 @@ import '../../../../app/theme/reading_themes.dart';
 import '../../../../core/database/daos/annotations_dao.dart';
 import '../../../annotations/domain/text_line_index.dart';
 import '../../application/reader_controller.dart';
+import '../../domain/page_turn_mode.dart';
 import '../../domain/pdf_page_crop_calculator.dart';
 import '../../domain/reader_color_filter.dart';
 import 'edge_brightness_gesture.dart';
+import 'night_safe_pdf_page_image.dart';
+import 'page_curl_viewport.dart';
 import 'pdf_cropped_page_frame.dart';
 import 'reader_overlays_stack.dart';
 
@@ -33,6 +36,7 @@ class PdfViewportLayer extends StatelessWidget {
     required this.isDoublePage,
     required this.lineIndexLoader,
     required this.onToggleZoom,
+    this.pageCurlController,
     this.onPreviousPage,
     this.onNextPage,
     this.onLookupWord,
@@ -44,6 +48,7 @@ class PdfViewportLayer extends StatelessWidget {
   final ReaderController controller;
   final TransformationController zoomController;
   final PageController pageController;
+  final PageCurlController? pageCurlController;
   final bool isDoublePage;
   final Future<TextLineIndex> Function(int pageNumber) lineIndexLoader;
   final VoidCallback onToggleZoom;
@@ -65,52 +70,126 @@ class PdfViewportLayer extends StatelessWidget {
           splitDoubleScannedPages: split,
         );
 
-        final interactiveViewport = ValueListenableBuilder<bool>(
-          valueListenable: controller.blockPageSwipe,
-          builder: (context, blockSwipe, _) {
+        final interactiveViewport = ListenableBuilder(
+          listenable: Listenable.merge([
+            controller.blockPageSwipe,
+            controller.pageTurnModeNotifier,
+            controller.isZoomed,
+          ]),
+          builder: (context, _) {
+            final blockSwipe = controller.blockPageSwipe.value;
+            final mode = controller.pageTurnModeNotifier.value;
+            final isZoomed = controller.isZoomed.value;
+
+            void handleSpreadIndexChanged(int spreadIndex) {
+              final slots = PdfPageCropCalculator.slotsForSpread(
+                spreadIndex: spreadIndex,
+                totalPages: totalPages,
+                isDoublePage: isDoublePage,
+                splitDoubleScannedPages: split,
+              );
+              if (slots.isNotEmpty) {
+                controller.setCurrentPage(slots.first.pageNumber);
+              }
+            }
+
+            Widget buildSpread(int spreadIndex) {
+              final slots = PdfPageCropCalculator.slotsForSpread(
+                spreadIndex: spreadIndex,
+                totalPages: totalPages,
+                isDoublePage: isDoublePage,
+                splitDoubleScannedPages: split,
+              );
+              return _BookSpreadCanvas(
+                document: document,
+                bookId: bookId,
+                annotationsDao: annotationsDao,
+                controller: controller,
+                lineIndexLoader: lineIndexLoader,
+                slots: slots,
+                isDoublePage: isDoublePage && !split,
+                cropConfig: crop,
+                onLookupWord: onLookupWord,
+              );
+            }
+
+            final Widget pager;
+            switch (mode) {
+              case PageTurnMode.curl:
+                final currentSpread = controller.computeSpreadIndexForPage(
+                  controller.currentPage,
+                  isDoublePage: isDoublePage,
+                );
+                pager = ValueListenableBuilder<ReadingColorProfile>(
+                  valueListenable: controller.colorProfileNotifier,
+                  builder: (context, profile, _) {
+                    return PageCurlViewport(
+                      spreadCount: spreadCount,
+                      currentSpread: currentSpread,
+                      isDoublePage: isDoublePage && !split,
+                      blockSwipe: blockSwipe,
+                      curlBackColor:
+                          ReaderColorFilter.curlBackPaperColorFor(profile),
+                      controller: pageCurlController,
+                      itemBuilder: (_, index) => buildSpread(index),
+                      onSpreadChanged: handleSpreadIndexChanged,
+                    );
+                  },
+                );
+              case PageTurnMode.slideHorizontal:
+                pager = PageView.builder(
+                  key: ValueKey('pv-h-$isDoublePage-$split'),
+                  controller: pageController,
+                  scrollDirection: Axis.horizontal,
+                  pageSnapping: true,
+                  allowImplicitScrolling: false,
+                  physics: blockSwipe
+                      ? const NeverScrollableScrollPhysics()
+                      : const BouncingScrollPhysics(),
+                  itemCount: spreadCount,
+                  onPageChanged: handleSpreadIndexChanged,
+                  itemBuilder: (context, spreadIndex) =>
+                      buildSpread(spreadIndex),
+                );
+              case PageTurnMode.slideVertical:
+                pager = PageView.builder(
+                  key: ValueKey('pv-v-$isDoublePage-$split'),
+                  controller: pageController,
+                  scrollDirection: Axis.vertical,
+                  pageSnapping: false,
+                  allowImplicitScrolling: false,
+                  physics: blockSwipe
+                      ? const NeverScrollableScrollPhysics()
+                      : const BouncingScrollPhysics(),
+                  itemCount: spreadCount,
+                  onPageChanged: handleSpreadIndexChanged,
+                  itemBuilder: (context, spreadIndex) =>
+                      buildSpread(spreadIndex),
+                );
+              case PageTurnMode.none:
+                pager = PageView.builder(
+                  key: ValueKey('pv-n-$isDoublePage-$split'),
+                  controller: pageController,
+                  scrollDirection: Axis.horizontal,
+                  pageSnapping: true,
+                  allowImplicitScrolling: false,
+                  physics: blockSwipe
+                      ? const NeverScrollableScrollPhysics()
+                      : const ClampingScrollPhysics(),
+                  itemCount: spreadCount,
+                  onPageChanged: handleSpreadIndexChanged,
+                  itemBuilder: (context, spreadIndex) =>
+                      buildSpread(spreadIndex),
+                );
+            }
+
             return InteractiveViewer(
               transformationController: zoomController,
-              panEnabled: !blockSwipe,
+              panEnabled: isZoomed,
+              scaleEnabled: !blockSwipe || isZoomed,
               minScale: 1.0,
               maxScale: 4.0,
-              child: PageView.builder(
-                controller: pageController,
-                allowImplicitScrolling: false,
-                physics: blockSwipe
-                    ? const NeverScrollableScrollPhysics()
-                    : const BouncingScrollPhysics(),
-                itemCount: spreadCount,
-                onPageChanged: (spreadIndex) {
-                  final slots = PdfPageCropCalculator.slotsForSpread(
-                    spreadIndex: spreadIndex,
-                    totalPages: totalPages,
-                    isDoublePage: isDoublePage,
-                    splitDoubleScannedPages: split,
-                  );
-                  if (slots.isNotEmpty) {
-                    controller.setCurrentPage(slots.first.pageNumber);
-                  }
-                },
-                itemBuilder: (context, spreadIndex) {
-                  final slots = PdfPageCropCalculator.slotsForSpread(
-                    spreadIndex: spreadIndex,
-                    totalPages: totalPages,
-                    isDoublePage: isDoublePage,
-                    splitDoubleScannedPages: split,
-                  );
-                  return _BookSpreadCanvas(
-                    document: document,
-                    bookId: bookId,
-                    annotationsDao: annotationsDao,
-                    controller: controller,
-                    lineIndexLoader: lineIndexLoader,
-                    slots: slots,
-                    isDoublePage: isDoublePage && !split,
-                    cropConfig: crop,
-                    onLookupWord: onLookupWord,
-                  );
-                },
-              ),
+              child: pager,
             );
           },
         );
@@ -219,7 +298,7 @@ class _BookSpreadCanvas extends StatelessWidget {
   Widget build(BuildContext context) {
     if (slots.isEmpty) return const SizedBox.shrink();
 
-    final content = Center(
+    return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
         child: isDoublePage
@@ -249,16 +328,6 @@ class _BookSpreadCanvas extends StatelessWidget {
               )
             : _buildSheet(slots.first, isLeftPage: false),
       ),
-    );
-
-    return ValueListenableBuilder<ReadingColorProfile>(
-      valueListenable: controller.colorProfileNotifier,
-      child: content,
-      builder: (context, profile, child) {
-        final filter = ReaderColorFilter.forProfile(profile);
-        if (filter == null) return child!;
-        return ColorFiltered(colorFilter: filter, child: child);
-      },
     );
   }
 }
@@ -342,59 +411,72 @@ class _PageSheet extends StatelessWidget {
             );
 
             return Align(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(3),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.14),
-                      blurRadius: 10,
-                      offset: Offset(isLeftPage ? -2 : 2, 3),
-                    ),
-                  ],
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: PdfCroppedPageFrame(
-                  fullAspectRatio: pageSize.width / pageSize.height,
-                  visibleRect: visibleRect,
-                  child: LayoutBuilder(
-                    builder: (context, fullBoxConstraints) {
-                      final boxSize = Size(
-                        fullBoxConstraints.maxWidth,
-                        fullBoxConstraints.maxHeight,
-                      );
-                      return GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onLongPressStart: onLookupWord == null
-                            ? null
-                            : (details) => _handleLongPress(
-                                  details,
-                                  boxSize,
-                                  page.width,
-                                  page.height,
-                                  lineIndex,
-                                ),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (pageImage != null)
-                              RepaintBoundary(child: pageImage),
-                            ReaderOverlaysStack(
-                              bookId: bookId,
-                              pageNumber: slot.pageNumber,
-                              pageWidthPt: page.width,
-                              pageHeightPt: page.height,
-                              annotationsDao: annotationsDao,
-                              lineIndexFuture: lineIndexFuture,
-                              controller: controller,
-                            ),
-                          ],
+              child: ValueListenableBuilder<ReadingColorProfile>(
+                valueListenable: controller.colorProfileNotifier,
+                builder: (context, profile, _) {
+                  return Container(
+                    decoration: BoxDecoration(
+                      color: ReaderColorFilter.pagePaperColorFor(profile),
+                      borderRadius: BorderRadius.circular(3),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 10,
+                          offset: Offset(isLeftPage ? -2 : 2, 3),
                         ),
-                      );
-                    },
-                  ),
-                ),
+                      ],
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: PdfCroppedPageFrame(
+                      fullAspectRatio: pageSize.width / pageSize.height,
+                      visibleRect: visibleRect,
+                      child: LayoutBuilder(
+                        builder: (context, fullBoxConstraints) {
+                          final boxSize = Size(
+                            fullBoxConstraints.maxWidth,
+                            fullBoxConstraints.maxHeight,
+                          );
+                          return GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onLongPressStart: onLookupWord == null
+                                ? null
+                                : (details) => _handleLongPress(
+                                      details,
+                                      boxSize,
+                                      page.width,
+                                      page.height,
+                                      lineIndex,
+                                    ),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (pageImage != null)
+                                  RepaintBoundary(
+                                    child: NightSafePdfPageImage(
+                                      pageImage: pageImage,
+                                      colorProfile: profile,
+                                      lineIndex: lineIndex,
+                                      pageWidthPt: page.width,
+                                      pageHeightPt: page.height,
+                                    ),
+                                  ),
+                                ReaderOverlaysStack(
+                                  bookId: bookId,
+                                  pageNumber: slot.pageNumber,
+                                  pageWidthPt: page.width,
+                                  pageHeightPt: page.height,
+                                  annotationsDao: annotationsDao,
+                                  lineIndexFuture: lineIndexFuture,
+                                  controller: controller,
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  );
+                },
               ),
             );
           },

@@ -207,6 +207,8 @@ class _BookshelfScreenState extends ConsumerState<BookshelfScreen> {
       onImportPdf: _pickAndImportPdf,
       onRegenerateCovers: () =>
           ref.read(importBookServiceProvider).regenerateAllCovers(),
+      onReanalyzeMetadata: () =>
+          ref.read(importBookServiceProvider).reanalyzeAllBooksMetadata(),
       onOpenSplitWorkspace: () => unawaited(_openSplitScreen()),
       onOpenBookInSplit: (item) => unawaited(_openSplitScreen(primary: item)),
       onOffloadBook: _offloadBook,

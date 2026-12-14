@@ -18,6 +18,7 @@ class WordLookupSheet extends ConsumerStatefulWidget {
     required this.currentPage,
     required this.selectedTerm,
     this.contextExcerpt,
+    this.bookTags = const [],
     this.onJumpToPage,
   });
 
@@ -26,6 +27,7 @@ class WordLookupSheet extends ConsumerStatefulWidget {
   final int currentPage;
   final String selectedTerm;
   final String? contextExcerpt;
+  final List<String> bookTags;
   final ValueChanged<int>? onJumpToPage;
 
   @override
@@ -33,7 +35,20 @@ class WordLookupSheet extends ConsumerStatefulWidget {
 }
 
 class _WordLookupSheetState extends ConsumerState<WordLookupSheet> {
+  static const List<DictionaryDomain> _domainChipOrder = [
+    DictionaryDomain.psicologia,
+    DictionaryDomain.psiquiatria,
+    DictionaryDomain.psicopatologia,
+    DictionaryDomain.filosofia,
+    DictionaryDomain.portugues,
+    DictionaryDomain.ingles,
+    DictionaryDomain.latim,
+    DictionaryDomain.grego,
+  ];
+
   late final TextEditingController _termController;
+  late final Set<DictionaryDomain> _preferredDomains;
+  DictionaryDomain? _selectedDomain;
   late DictionaryEntry _entry;
   bool _loadingCurator = false;
   CuratorReply? _curatorReply;
@@ -44,7 +59,16 @@ class _WordLookupSheetState extends ConsumerState<WordLookupSheet> {
   void initState() {
     super.initState();
     _termController = TextEditingController(text: widget.selectedTerm.trim());
-    _entry = OfflineDictionary.lookup(_termController.text);
+    _preferredDomains = OfflineDictionary.inferDomainsFromContext(
+      bookTitle: widget.bookTitle,
+      bookTags: widget.bookTags,
+      excerpt: widget.contextExcerpt,
+    );
+    _entry = OfflineDictionary.lookup(
+      _termController.text,
+      preferredDomains: _preferredDomains,
+      filterDomain: _selectedDomain,
+    );
   }
 
   @override
@@ -55,10 +79,25 @@ class _WordLookupSheetState extends ConsumerState<WordLookupSheet> {
 
   void _refreshLookup(String raw) {
     setState(() {
-      _entry = OfflineDictionary.lookup(raw);
+      _entry = OfflineDictionary.lookup(
+        raw,
+        preferredDomains: _preferredDomains,
+        filterDomain: _selectedDomain,
+      );
       _curatorReply = null;
       _citations = const [];
       _curatorError = null;
+    });
+  }
+
+  void _selectDomain(DictionaryDomain? domain) {
+    setState(() {
+      _selectedDomain = domain;
+      _entry = OfflineDictionary.lookup(
+        _termController.text,
+        preferredDomains: _preferredDomains,
+        filterDomain: _selectedDomain,
+      );
     });
   }
 
@@ -185,7 +224,38 @@ class _WordLookupSheetState extends ConsumerState<WordLookupSheet> {
                 ),
                 onSubmitted: _refreshLookup,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        key: const ValueKey('dict-domain-all'),
+                        label: const Text('Todos'),
+                        selected: _selectedDomain == null,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => _selectDomain(null),
+                      ),
+                    ),
+                    for (final domain in _domainChipOrder)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          key: ValueKey('dict-domain-${domain.name}'),
+                          label: Text(domain.shortLabel),
+                          selected: _selectedDomain == domain,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) => _selectDomain(
+                            _selectedDomain == domain ? null : domain,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
               if (_entry.headword.isNotEmpty)
                 Container(
                   width: double.infinity,
@@ -199,6 +269,7 @@ class _WordLookupSheetState extends ConsumerState<WordLookupSheet> {
                     children: [
                       Wrap(
                         spacing: 8,
+                        runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
@@ -207,6 +278,26 @@ class _WordLookupSheetState extends ConsumerState<WordLookupSheet> {
                               fontWeight: FontWeight.w700,
                             ),
                           ),
+                          if (_entry.isFound)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppPalettes.ribbonRed
+                                    .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                _entry.domain.label,
+                                key: const ValueKey('dict-primary-domain'),
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: AppPalettes.ribbonRed,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
                           Text(
                             _entry.partOfSpeech,
                             style: theme.textTheme.bodySmall?.copyWith(
@@ -215,6 +306,16 @@ class _WordLookupSheetState extends ConsumerState<WordLookupSheet> {
                           ),
                         ],
                       ),
+                      if (_entry.etymology != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          _entry.etymology!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontStyle: FontStyle.italic,
+                            color: AppPalettes.inkPrimary.withValues(alpha: 0.72),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 6),
                       Text(
                         _entry.definition,
@@ -227,6 +328,52 @@ class _WordLookupSheetState extends ConsumerState<WordLookupSheet> {
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: AppPalettes.inkPrimary.withValues(alpha: 0.72),
                           ),
+                        ),
+                      ],
+                      if (_entry.secondarySenses.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        const Divider(height: 1),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Outros domínios:',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        for (final sec in _entry.secondarySenses)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Text(
+                              '• [${sec.domain.label}] (${sec.partOfSpeech}) ${sec.definition}',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                      ],
+                      if (!_entry.isFound && _entry.suggestions.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Sugestões próximas:',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            for (final sug in _entry.suggestions)
+                              ActionChip(
+                                key: ValueKey('dict-suggestion-$sug'),
+                                label: Text(sug),
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () {
+                                  _termController.text = sug;
+                                  _refreshLookup(sug);
+                                },
+                              ),
+                          ],
                         ),
                       ],
                     ],

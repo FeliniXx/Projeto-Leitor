@@ -38,6 +38,7 @@ class LibraryHomeView extends ConsumerStatefulWidget {
     this.onRunOcr,
     this.onImportPdf,
     this.onRegenerateCovers,
+    this.onReanalyzeMetadata,
     this.isImporting = false,
   });
 
@@ -52,6 +53,7 @@ class LibraryHomeView extends ConsumerStatefulWidget {
   final Future<void> Function(BookWithProgress item)? onRunOcr;
   final VoidCallback? onImportPdf;
   final Future<int> Function()? onRegenerateCovers;
+  final Future<int> Function()? onReanalyzeMetadata;
   final bool isImporting;
 
   @override
@@ -163,6 +165,7 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
           builder: (_) => SettingsScreen(
             onOpenCloudSync: widget.onOpenCloudSync,
             onRegenerateCovers: widget.onRegenerateCovers,
+            onReanalyzeMetadata: widget.onReanalyzeMetadata,
           ),
         ),
       ),

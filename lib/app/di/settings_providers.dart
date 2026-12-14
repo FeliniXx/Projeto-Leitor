@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/curator_search/domain/wake_word_engine.dart';
+import '../../features/reader/domain/page_turn_mode.dart';
 import '../../features/settings/domain/app_settings.dart';
 
 final appSettingsStoreProvider = Provider<AppSettingsStore>((ref) {
@@ -129,6 +130,9 @@ class AppSettingsNotifier extends Notifier<AppSettings> {
   Future<void> resetReaderGuide() => updateSettings(
         state.copyWith(clearReaderGuideLastSeen: true),
       );
+
+  Future<void> setPageTurnMode(PageTurnMode mode) =>
+      updateSettings(state.copyWith(pageTurnMode: mode));
 
   Future<void> _syncWakeWordEngine(
     bool enabled, {

@@ -19,6 +19,42 @@ class ReaderColorFilter {
     }
   }
 
+  static bool isDarkProfile(ReadingColorProfile profile) =>
+      profile == ReadingColorProfile.night ||
+      profile == ReadingColorProfile.highContrast;
+
+  static Color pagePaperColorFor(ReadingColorProfile profile) {
+    return switch (profile) {
+      ReadingColorProfile.naturalPaper => const Color(0xFFFAF6EE),
+      ReadingColorProfile.sepia => const Color(0xFFF1E4C9),
+      ReadingColorProfile.night => const Color(0xFF181614),
+      ReadingColorProfile.highContrast => const Color(0xFF000000),
+    };
+  }
+
+  static Color curlBackPaperColorFor(ReadingColorProfile profile) {
+    return switch (profile) {
+      ReadingColorProfile.naturalPaper => const Color(0xFFEDE4D3),
+      ReadingColorProfile.sepia => const Color(0xFFE2D1B0),
+      ReadingColorProfile.night => const Color(0xFF262320),
+      ReadingColorProfile.highContrast => const Color(0xFF1B1B1B),
+    };
+  }
+
+  /// Non-inverting tint applied over preserved images/illustrations in dark
+  /// profiles so photographs and charts keep natural colors without glare.
+  static ColorFilter? preservedImageFilterFor(ReadingColorProfile profile) {
+    return switch (profile) {
+      ReadingColorProfile.night => const ColorFilter.matrix(<double>[
+          0.92, 0,    0,    0, 0,
+          0,    0.92, 0,    0, 0,
+          0,    0,    0.92, 0, 0,
+          0,    0,    0,    1, 0,
+        ]),
+      _ => null,
+    };
+  }
+
   static ColorFilter? forProfile(ReadingColorProfile profile) {
     switch (profile) {
       case ReadingColorProfile.naturalPaper:

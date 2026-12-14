@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../core/storage/cache_eviction_service.dart';
+import '../../reader/domain/page_turn_mode.dart';
 
 /// User preferences persisted locally on-device for instant offline startup.
 class AppSettings {
@@ -21,6 +22,7 @@ class AppSettings {
     this.autoSyncOnWifiOnly = true,
     this.readerGuideLastSeenAtMs,
     this.lastReaderOpenedAtMs,
+    this.pageTurnMode = PageTurnMode.curl,
   });
 
   final bool enableEntranceAnimation;
@@ -33,6 +35,7 @@ class AppSettings {
   final bool autoSyncOnWifiOnly;
   final int? readerGuideLastSeenAtMs;
   final int? lastReaderOpenedAtMs;
+  final PageTurnMode pageTurnMode;
 
   bool shouldShowReaderGuide(DateTime now) {
     if (readerGuideLastSeenAtMs == null) return true;
@@ -64,6 +67,7 @@ class AppSettings {
     bool clearReaderGuideLastSeen = false,
     int? lastReaderOpenedAtMs,
     bool clearLastReaderOpened = false,
+    PageTurnMode? pageTurnMode,
   }) {
     return AppSettings(
       enableEntranceAnimation:
@@ -82,6 +86,7 @@ class AppSettings {
       lastReaderOpenedAtMs: clearLastReaderOpened
           ? null
           : (lastReaderOpenedAtMs ?? this.lastReaderOpenedAtMs),
+      pageTurnMode: pageTurnMode ?? this.pageTurnMode,
     );
   }
 
@@ -97,6 +102,7 @@ class AppSettings {
         'autoSyncOnWifiOnly': autoSyncOnWifiOnly,
         'readerGuideLastSeenAtMs': readerGuideLastSeenAtMs,
         'lastReaderOpenedAtMs': lastReaderOpenedAtMs,
+        'pageTurnMode': pageTurnMode.storageValue,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -115,6 +121,7 @@ class AppSettings {
       readerGuideLastSeenAtMs:
           (json['readerGuideLastSeenAtMs'] as num?)?.toInt(),
       lastReaderOpenedAtMs: (json['lastReaderOpenedAtMs'] as num?)?.toInt(),
+      pageTurnMode: PageTurnMode.fromStorage(json['pageTurnMode'] as String?),
     );
   }
 
@@ -131,7 +138,8 @@ class AppSettings {
         other.autoSyncEnabled == autoSyncEnabled &&
         other.autoSyncOnWifiOnly == autoSyncOnWifiOnly &&
         other.readerGuideLastSeenAtMs == readerGuideLastSeenAtMs &&
-        other.lastReaderOpenedAtMs == lastReaderOpenedAtMs;
+        other.lastReaderOpenedAtMs == lastReaderOpenedAtMs &&
+        other.pageTurnMode == pageTurnMode;
   }
 
   @override
@@ -146,6 +154,7 @@ class AppSettings {
         autoSyncOnWifiOnly,
         readerGuideLastSeenAtMs,
         lastReaderOpenedAtMs,
+        pageTurnMode,
       );
 }
 

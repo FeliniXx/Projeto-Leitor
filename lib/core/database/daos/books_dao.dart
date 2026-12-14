@@ -602,6 +602,52 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
     );
   }
 
+  /// Updates visible title and/or author metadata and enqueues a sync delta.
+  Future<void> updateBookMetadata({
+    required String bookId,
+    String? title,
+    String? author,
+    bool clearAuthor = false,
+  }) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await transaction(() async {
+      final existing = await (select(books)..where((t) => t.id.equals(bookId)))
+          .getSingleOrNull();
+      if (existing == null) return;
+
+      final cleanTitle = title?.trim();
+      final nextTitle =
+          (cleanTitle != null && cleanTitle.isNotEmpty) ? cleanTitle : existing.title;
+      final cleanAuthor = author?.trim();
+      final nextAuthor = clearAuthor
+          ? null
+          : (cleanAuthor != null
+              ? (cleanAuthor.isEmpty ? null : cleanAuthor)
+              : existing.author);
+
+      await (update(books)..where((t) => t.id.equals(bookId))).write(
+        BooksCompanion(
+          title: Value(nextTitle),
+          author: Value(nextAuthor),
+          updatedAt: Value(now),
+        ),
+      );
+
+      await _enqueueSync(
+        entityType: 'book',
+        entityId: bookId,
+        operation: 'upsert',
+        payload: {
+          'id': bookId,
+          'title': nextTitle,
+          'author': nextAuthor,
+          'updated_at': now,
+        },
+        nowMs: now,
+      );
+    });
+  }
+
   /// Updates the rendered high-resolution cover thumbnail and dominant spine color.
   Future<void> updateBookCover({
     required String bookId,

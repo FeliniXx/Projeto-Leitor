@@ -11,6 +11,7 @@ import '../../../tts_audio/domain/tts_page_content.dart';
 import '../../../tts_audio/presentation/tts_player_panel.dart';
 import '../../application/reader_controller.dart';
 import '../../domain/chapter_progress_calculator.dart';
+import '../../domain/page_turn_mode.dart';
 import '../../domain/pdf_page_crop_calculator.dart';
 import '../../domain/reader_color_filter.dart';
 
@@ -29,6 +30,7 @@ class ReaderChrome extends ConsumerWidget {
     required this.onResetZoom,
     this.onPopJumpBack,
     this.onOpenWordLookup,
+    this.onSelectPageTurnMode,
     this.onShowReadingGuide,
     this.onClose,
   });
@@ -43,6 +45,7 @@ class ReaderChrome extends ConsumerWidget {
   final VoidCallback onResetZoom;
   final VoidCallback? onPopJumpBack;
   final VoidCallback? onOpenWordLookup;
+  final ValueChanged<PageTurnMode>? onSelectPageTurnMode;
   final VoidCallback? onShowReadingGuide;
   final VoidCallback? onClose;
 
@@ -58,6 +61,7 @@ class ReaderChrome extends ConsumerWidget {
         controller.cropConfig,
         controller.backJumpTarget,
         controller.preferredTtsLanguage,
+        controller.pageTurnModeNotifier,
       ]),
       builder: (context, _) {
         final profile = controller.colorProfile;
@@ -81,6 +85,7 @@ class ReaderChrome extends ConsumerWidget {
                 foregroundColor: overlayFg,
                 backgroundColor: bgColor.withValues(alpha: 0.92),
                 colorProfile: profile,
+                pageTurnMode: controller.pageTurnMode,
                 isDoublePage: isDoublePage,
                 isAnnotating: isAnnotating,
                 isTtsOpen: controller.showTtsPanel,
@@ -117,6 +122,7 @@ class ReaderChrome extends ConsumerWidget {
                 onOpenToc: onOpenToc,
                 onResetZoom: onResetZoom,
                 onOpenWordLookup: onOpenWordLookup,
+                onSelectPageTurnMode: onSelectPageTurnMode ?? controller.setPageTurnMode,
                 onShowReadingGuide: onShowReadingGuide,
                 onClose: onClose,
               ),
@@ -382,6 +388,7 @@ class _TopReaderBar extends StatelessWidget {
     required this.foregroundColor,
     required this.backgroundColor,
     required this.colorProfile,
+    required this.pageTurnMode,
     required this.isDoublePage,
     required this.isAnnotating,
     required this.isTtsOpen,
@@ -391,6 +398,7 @@ class _TopReaderBar extends StatelessWidget {
     required this.onToggleTts,
     required this.onOpenFocus,
     required this.onSelectProfile,
+    required this.onSelectPageTurnMode,
     required this.onToggleDoublePage,
     required this.onToggleAutoCrop,
     required this.onToggleSplitDoubleScan,
@@ -406,6 +414,7 @@ class _TopReaderBar extends StatelessWidget {
   final Color foregroundColor;
   final Color backgroundColor;
   final ReadingColorProfile colorProfile;
+  final PageTurnMode pageTurnMode;
   final bool isDoublePage;
   final bool isAnnotating;
   final bool isTtsOpen;
@@ -415,6 +424,7 @@ class _TopReaderBar extends StatelessWidget {
   final VoidCallback onToggleTts;
   final VoidCallback onOpenFocus;
   final ValueChanged<ReadingColorProfile> onSelectProfile;
+  final ValueChanged<PageTurnMode> onSelectPageTurnMode;
   final VoidCallback onToggleDoublePage;
   final VoidCallback onToggleAutoCrop;
   final VoidCallback onToggleSplitDoubleScan;
@@ -502,7 +512,7 @@ class _TopReaderBar extends StatelessWidget {
                   icon: Icon(Icons.toc, color: foregroundColor),
                 ),
                 PopupMenuButton<String>(
-                  tooltip: 'Enquadramento (Margens & Scan Duplo)',
+                  tooltip: 'Leitura, Transição & Enquadramento',
                   icon: Icon(
                     Icons.crop_free_rounded,
                     color: (cropConfig.autoCropMargins ||
@@ -512,6 +522,14 @@ class _TopReaderBar extends StatelessWidget {
                   ),
                   onSelected: (action) {
                     switch (action) {
+                      case 'turn_curl':
+                        onSelectPageTurnMode(PageTurnMode.curl);
+                      case 'turn_slide_horizontal':
+                        onSelectPageTurnMode(PageTurnMode.slideHorizontal);
+                      case 'turn_slide_vertical':
+                        onSelectPageTurnMode(PageTurnMode.slideVertical);
+                      case 'turn_none':
+                        onSelectPageTurnMode(PageTurnMode.none);
                       case 'toggle_crop':
                         onToggleAutoCrop();
                       case 'toggle_split':
@@ -531,6 +549,24 @@ class _TopReaderBar extends StatelessWidget {
                     }
                   },
                   itemBuilder: (_) => [
+                    const PopupMenuItem<String>(
+                      enabled: false,
+                      height: 28,
+                      child: Text(
+                        'Transição de página',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    for (final mode in PageTurnMode.values)
+                      CheckedPopupMenuItem<String>(
+                        value: 'turn_${mode.storageValue}',
+                        checked: pageTurnMode == mode,
+                        child: Text(mode.label),
+                      ),
+                    const PopupMenuDivider(),
                     CheckedPopupMenuItem<String>(
                       value: 'toggle_crop',
                       checked: cropConfig.autoCropMargins,

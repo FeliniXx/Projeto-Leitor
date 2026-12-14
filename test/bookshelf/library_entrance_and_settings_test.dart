@@ -17,6 +17,7 @@ import 'package:projeto_leitor/features/bookshelf/presentation/widgets/curator_d
 import 'package:projeto_leitor/features/curator_search/application/curator_voice_router.dart';
 import 'package:projeto_leitor/features/curator_search/domain/curator_avatar_config.dart';
 import 'package:projeto_leitor/features/curator_search/domain/wake_word_engine.dart';
+import 'package:projeto_leitor/features/reader/domain/page_turn_mode.dart';
 import 'package:projeto_leitor/features/settings/domain/app_settings.dart';
 
 class _FakeSpeechFrameSource implements OfflineSpeechFrameSource {
@@ -673,11 +674,27 @@ void main() {
       expect(store.current.enableEntranceAnimation, isFalse);
       expect(store.current.enableWakeWord, isFalse);
 
-      // Scroll down to manual cache cleanup and tap clear TTS cache.
+      // Select PageTurnMode chip in SettingsScreen & verify persisted store.
       final settingsScrollable = find.descendant(
         of: find.byKey(const ValueKey('settings-screen')),
         matching: find.byType(Scrollable),
       );
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('chip-page-turn-slide_vertical')),
+        140,
+        scrollable: settingsScrollable,
+      );
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('chip-page-turn-slide_vertical')),
+      );
+      await tester.pump();
+      await tester.tap(
+        find.byKey(const ValueKey('chip-page-turn-slide_vertical')),
+      );
+      await tester.pump();
+      expect(store.current.pageTurnMode, PageTurnMode.slideVertical);
+
+      // Scroll down to manual cache cleanup and tap clear TTS cache.
       await tester.scrollUntilVisible(
         find.byKey(const ValueKey('toggle-auto-sync')),
         160,

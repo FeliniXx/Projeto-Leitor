@@ -31,3 +31,6 @@ android/key.properties
 *.jks
 *.keystore
 demo/
+
+*.apk
+*.aab
