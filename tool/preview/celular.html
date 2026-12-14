@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visualização no celular</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column;
+    background: #2a2622; color: #f3ece1; font: 14px system-ui, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center;
+    padding: 10px 16px; background: #1d1a17; }
+  label { display: flex; gap: 6px; align-items: center; }
+  select, button { font: inherit; color: inherit; background: #3a342e;
+    border: 1px solid #6b5d4e; border-radius: 6px; padding: 4px 8px; }
+  #estado { margin-left: auto; }
+  #estado.erro { color: #ff9d8f; }
+  #erro { margin: 0; padding: 12px 16px; max-height: 35vh; overflow: auto;
+    background: #4a1d18; white-space: pre-wrap; font: 12px ui-monospace, monospace; }
+  main { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+  #aparelho { position: absolute; left: 50%; top: 50%; padding: 12px;
+    background: #0d0c0b; border-radius: 46px; box-shadow: 0 18px 50px #000a; }
+  #tela { position: relative; overflow: hidden; border-radius: 34px; background: #f3ece1; }
+  iframe { display: block; width: 100%; height: 100%; border: 0; }
+  #carregando { position: absolute; inset: 0; display: grid; place-items: center;
+    color: #231f1b; background: #f3ece1; }
+  [hidden] { display: none !important; }
+  .barra { position: absolute; left: 0; right: 0; pointer-events: none; color: #231f1b; }
+  .status { top: 0; height: 32px; padding: 0 22px; display: flex;
+    align-items: center; justify-content: space-between; font-size: 12px; font-weight: 600; }
+  .camera { position: absolute; left: 50%; top: 9px; width: 14px; height: 14px;
+    margin-left: -7px; border-radius: 50%; background: #0d0c0b; }
+  .gesto { bottom: 8px; height: 4px; width: 120px; margin: auto;
+    border-radius: 2px; background: #231f1b99; }
+</style>
+</head>
+<body>
+<header>
+  <label>Aparelho
+    <select id="modelo">
+      <option value="360x740">Compacto (360 × 740)</option>
+      <option value="412x915" selected>Grande (412 × 915)</option>
+      <option value="320x640">Estreito (320 × 640)</option>
+      <option value="800x1180">Tablet (800 × 1180)</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="deitado"> Deitado</label>
+  <label>Texto
+    <select id="texto">
+      <option value="1" selected>Normal</option>
+      <option value="1.3">Grande</option>
+      <option value="1.6">Muito grande</option>
+    </select>
+  </label>
+  <label><input type="checkbox" id="entrada"> Animação de entrada</label>
+  <button id="recarregar">Recarregar</button>
+  <span id="estado" role="status">Conectando…</span>
+</header>
+<pre id="erro" hidden></pre>
+<main>
+  <div id="aparelho">
+    <div id="tela">
+      <iframe id="app" title="Aplicativo"></iframe>
+      <div id="carregando">Carregando…</div>
+      <div class="barra status"><span id="hora"></span><span>5G 87%</span></div>
+      <div class="camera"></div>
+      <div class="barra gesto"></div>
+    </div>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let versao = 0;
+
+  function ajustar() {
+    let [l, a] = $('modelo').value.split('x').map(Number);
+    if ($('deitado').checked) [l, a] = [a, l];
+    $('tela').style.width = l + 'px';
+    $('tela').style.height = a + 'px';
+    const area = document.querySelector('main');
+    const escala = Math.min(1, (area.clientWidth - 24) / (l + 24),
+      (area.clientHeight - 24) / (a + 24));
+    $('aparelho').style.transform = `translate(-50%, -50%) scale(${escala})`;
+  }
+
+  function carregar() {
+    if (!versao) return;
+    const q = new URLSearchParams({ texto: $('texto').value,
+      entrada: $('entrada').checked ? 1 : 0, v: Date.now() });
+    $('carregando').hidden = false;
+    $('app').src = '/app?' + q;
+  }
+
+  async function consultar() {
+    try {
+      const e = await (await fetch('/estado', { cache: 'no-store' })).json();
+      $('estado').textContent = { compilando: 'Compilando…', pronto: 'Atualizado',
+        erro: 'Erro de compilação' }[e.fase];
+      $('estado').className = e.fase;
+      $('erro').hidden = e.fase !== 'erro';
+      $('erro').textContent = e.erro;
+      if (e.versao !== versao) { versao = e.versao; carregar(); }
+      ajustar();
+    } catch {
+      $('estado').textContent = 'Servidor parado';
+      $('estado').className = 'erro';
+    }
+    $('hora').textContent = new Date().toLocaleTimeString('pt-BR',
+      { hour: '2-digit', minute: '2-digit' });
+    setTimeout(consultar, 800);
+  }
+
+  $('app').onload = () => $('app').contentWindow.addEventListener(
+    'flutter-first-frame', () => { $('carregando').hidden = true; });
+  for (const id of ['modelo', 'deitado']) $(id).onchange = ajustar;
+  for (const id of ['texto', 'entrada']) $(id).onchange = carregar;
+  $('recarregar').onclick = carregar;
+  addEventListener('resize', ajustar);
+  ajustar();
+  consultar();
+</script>
+</body>
+</html>

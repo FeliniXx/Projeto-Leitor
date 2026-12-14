@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "celular",
+      "runtimeExecutable": "dart",
+      "runtimeArgs": ["tool/preview/servidor.dart"],
+      "port": 8123
+    }
+  ]
+}

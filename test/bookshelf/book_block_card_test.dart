@@ -133,4 +133,176 @@ void main() {
     expect(find.text('Livro Sem Capa em Disco'), findsOneWidget);
     expect(find.text('Não lido'), findsOneWidget);
   });
+
+  testWidgets('keeps badges clear of the title on covers without an image',
+      (tester) async {
+    const book = Book(
+      id: 'b-badges',
+      title: 'Triste Fim de Policarpo Quaresma e Outras Histórias Reunidas',
+      author: 'Lima Barreto',
+      fileHash: 'hash-badges',
+      spineColorHex: '#324A6D',
+      pageCount: 120,
+      readingStatus: 'unread',
+      indexingStatus: 'pending',
+      isFavorite: true,
+      isToRead: false,
+      isDownloaded: false,
+      addedAt: 1,
+      updatedAt: 1,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        // Large system text must not overflow the cover either.
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.6)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: BookBlockCard(
+              group: const BookshelfGroup(
+                shelf: Shelf(
+                  id: 's1',
+                  name: 'Romance',
+                  isAiGenerated: false,
+                  sortOrder: 0,
+                  updatedAt: 1,
+                ),
+                books: [BookWithProgress(book: book, progress: null)],
+              ),
+              initiallyExpanded: true,
+              onBookTap: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // The title shows on the cover first, then in the caption below it.
+    final title = tester.getRect(find.text(book.title).first);
+    for (final icon in [Icons.star_rounded, Icons.cloud_outlined]) {
+      expect(tester.getRect(find.byIcon(icon)).overlaps(title), isFalse);
+    }
+  });
+
+  group('shelf zoom dialog', () {
+    final dialog = find.byKey(const ValueKey('shelf-zoom-dialog'));
+
+    BookshelfGroup buildGroup(int count) => BookshelfGroup(
+          shelf: const Shelf(
+            id: 's1',
+            name: 'Fantasia',
+            isAiGenerated: false,
+            sortOrder: 0,
+            updatedAt: 1,
+          ),
+          books: [
+            for (var i = 0; i < count; i++)
+              BookWithProgress(
+                book: Book(
+                  id: 'b$i',
+                  title: 'Livro $i',
+                  fileHash: 'hash-$i',
+                  spineColorHex: '#324A6D',
+                  pageCount: 120,
+                  readingStatus: 'unread',
+                  indexingStatus: 'pending',
+                  isFavorite: false,
+                  isToRead: false,
+                  isDownloaded: true,
+                  addedAt: 1,
+                  updatedAt: 1,
+                ),
+                progress: null,
+              ),
+          ],
+        );
+
+    Future<void> openZoom(
+      WidgetTester tester, {
+      required int count,
+      ValueChanged<BookWithProgress>? onBookTap,
+      ValueChanged<BookWithProgress>? onBookActions,
+    }) async {
+      tester.view.devicePixelRatio = 1.0;
+      tester.view.physicalSize = const Size(360, 740);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: BookBlockCard(
+                group: buildGroup(count),
+                onBookTap: onBookTap ?? (_) {},
+                onBookActions: onBookActions,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Livro 0'));
+      await tester.pumpAndSettle();
+      expect(dialog, findsOneWidget);
+    }
+
+    testWidgets('tapping spines enlarges the shelf and close returns to it',
+        (tester) async {
+      await openZoom(tester, count: 3);
+
+      expect(find.text('3 livros'), findsOneWidget);
+      final tile = find.descendant(
+        of: dialog,
+        matching: find.byType(LinearProgressIndicator),
+      );
+      expect(tile, findsNWidgets(3));
+      expect(tester.getSize(tile.first).width, greaterThan(118));
+
+      await tester.tap(find.byKey(const ValueKey('shelf-zoom-close')));
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(find.text('Expandir'), findsOneWidget);
+    });
+
+    testWidgets('closes before opening the tapped book', (tester) async {
+      BookWithProgress? tapped;
+      await openZoom(tester, count: 2, onBookTap: (item) => tapped = item);
+
+      await tester.tap(
+        find.descendant(of: dialog, matching: find.text('Não lido')).last,
+      );
+      await tester.pumpAndSettle();
+      expect(tapped?.book.id, equals('b1'));
+      expect(dialog, findsNothing);
+    });
+
+    testWidgets('closes before opening the book actions', (tester) async {
+      BookWithProgress? acted;
+      await openZoom(tester, count: 1, onBookActions: (item) => acted = item);
+
+      await tester.tap(find.byKey(const ValueKey('book-actions-b0')));
+      await tester.pumpAndSettle();
+      expect(acted?.book.id, equals('b0'));
+      expect(dialog, findsNothing);
+    });
+
+    testWidgets('builds large shelves lazily and scrolls to the last book',
+        (tester) async {
+      await openZoom(tester, count: 100, onBookActions: (_) {});
+
+      final lastBook = find.byKey(const ValueKey('book-actions-b99'));
+      expect(lastBook, findsNothing);
+
+      await tester.scrollUntilVisible(
+        lastBook,
+        600,
+        scrollable: find
+            .descendant(of: dialog, matching: find.byType(Scrollable))
+            .first,
+      );
+      expect(lastBook, findsOneWidget);
+    });
+  });
 }

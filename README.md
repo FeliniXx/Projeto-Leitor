@@ -111,3 +111,11 @@ flutter test -j 4
 flutter build apk --release --split-per-abi   # APKs menores por arquitetura (arm64-v8a recomendado)
 flutter build appbundle --release             # Play Store
 ```
+
+## Visualização no Navegador (moldura de celular)
+
+```powershell
+dart tool/preview/servidor.dart
+```
+
+Abra <http://localhost:8123>. A página mostra a tela inicial real do app com livros fictícios (`lib/main_preview.dart`), recompila a cada arquivo salvo em `lib/` ou `assets/` e permite trocar aparelho, orientação e tamanho do texto. Não há banco de dados, leitor de PDF nem recursos nativos: o que depende deles só mostra um aviso ou não funciona. A validação final continua sendo no aparelho.
