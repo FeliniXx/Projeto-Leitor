@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../../app/theme/reading_themes.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/database/daos/annotations_dao.dart';
+import '../../../core/database/daos/bookmarks_dao.dart';
 import '../../../core/database/daos/books_dao.dart';
 import '../../../core/database/tables/tables.dart';
 import '../../annotations/domain/ink_stroke.dart';
@@ -88,6 +89,7 @@ class ReaderController extends ChangeNotifier {
     required int initialTotalPages,
     required BooksDao booksDao,
     required AnnotationsDao annotationsDao,
+    required BookmarksDao bookmarksDao,
     String? initialTtsLanguage,
     this.initialTtsPage,
     this.initialTtsSegmentIndex,
@@ -100,6 +102,7 @@ class ReaderController extends ChangeNotifier {
     Duration progressDebounceDuration = const Duration(milliseconds: 600),
   })  : _booksDao = booksDao,
         _annotationsDao = annotationsDao,
+        _bookmarksDao = bookmarksDao,
         _onPersistBrightness = onPersistBrightness,
         _brightnessDebounceDuration = brightnessDebounceDuration,
         _uuid = uuid ?? const Uuid(),
@@ -121,6 +124,7 @@ class ReaderController extends ChangeNotifier {
   final String bookId;
   final BooksDao _booksDao;
   final AnnotationsDao _annotationsDao;
+  final BookmarksDao _bookmarksDao;
   final ValueChanged<double>? _onPersistBrightness;
   final Duration _brightnessDebounceDuration;
   final Uuid _uuid;
@@ -134,6 +138,7 @@ class ReaderController extends ChangeNotifier {
   Timer? _brightnessDebounce;
   int _reportedSeconds = 0;
   bool _disposed = false;
+  bool _togglingBookmark = false;
 
   /// Isolated notifiers for performance-critical S Pen & viewport interactions.
   final ValueNotifier<bool> isActivelyDrawing = ValueNotifier<bool>(false);
@@ -608,6 +613,56 @@ class ReaderController extends ChangeNotifier {
         await _annotationsDao.watchPageAnnotations(bookId, _currentPage).first;
     if (currentList.isNotEmpty) {
       await _annotationsDao.softDeleteAnnotation(currentList.last.id);
+    }
+  }
+
+  /// Page numbers on screen: one page, or both pages of an open spread.
+  List<int> visiblePages({required bool isDoublePage}) {
+    return PdfPageCropCalculator.slotsForSpread(
+      spreadIndex: computeSpreadIndexForPage(
+        _currentPage,
+        isDoublePage: isDoublePage,
+      ),
+      totalPages: _totalPages,
+      isDoublePage: isDoublePage,
+      splitDoubleScannedPages: cropConfig.value.splitDoubleScannedPages,
+    ).map((slot) => slot.pageNumber).toList(growable: false);
+  }
+
+  /// Bookmarks the current page, or removes the bookmarks already on screen.
+  /// Returns the removed bookmarks so callers can offer to restore them.
+  Future<List<Bookmark>> toggleBookmark({required bool isDoublePage}) async {
+    if (_togglingBookmark) return const [];
+    _togglingBookmark = true;
+    try {
+      final page = _currentPage;
+      final label = currentChapterProgress?.chapterTitle ?? 'Página $page';
+      final visible = visiblePages(isDoublePage: isDoublePage);
+      final existing = (await _bookmarksDao.getBookBookmarks(bookId))
+          .where((b) => visible.contains(b.pageNumber))
+          .toList(growable: false);
+
+      if (existing.isNotEmpty) {
+        for (final bookmark in existing) {
+          await _bookmarksDao.softDeleteBookmark(bookmark.id);
+        }
+        return existing;
+      }
+
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await _bookmarksDao.upsertBookmark(
+        BookmarksCompanion.insert(
+          id: _uuid.v4(),
+          bookId: bookId,
+          pageNumber: page,
+          label: label,
+          createdAt: now,
+          updatedAt: now,
+        ),
+      );
+      return const [];
+    } finally {
+      _togglingBookmark = false;
     }
   }
 

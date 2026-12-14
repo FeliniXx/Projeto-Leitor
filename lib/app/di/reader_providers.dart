@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/database/app_database.dart';
 import '../../core/database/daos/books_dao.dart';
 import '../../features/reader/application/reader_controller.dart';
 import '../../features/reader/domain/reader_pane_state.dart';
@@ -28,9 +29,16 @@ final readerControllerProvider = Provider.autoDispose
     initialPageTurnMode: settings.pageTurnMode,
     booksDao: ref.watch(booksDaoProvider),
     annotationsDao: ref.watch(annotationsDaoProvider),
+    bookmarksDao: ref.watch(bookmarksDaoProvider),
   );
   ref.onDispose(controller.dispose);
   return controller;
+});
+
+/// Live bookmarks of one book, ordered by page.
+final bookBookmarksProvider =
+    StreamProvider.autoDispose.family<List<Bookmark>, String>((ref, bookId) {
+  return ref.watch(bookmarksDaoProvider).watchBookBookmarks(bookId);
 });
 
 /// Tracks active book IDs currently open in single or multi-document reader

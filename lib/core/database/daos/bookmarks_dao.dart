@@ -105,6 +105,22 @@ class BookmarksDao extends DatabaseAccessor<AppDatabase>
     });
   }
 
+  /// Reverts [softDeleteBookmark], keeping the original label and note.
+  Future<void> restoreBookmark(String id) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    return transaction(() async {
+      final existing = await (select(bookmarks)..where((t) => t.id.equals(id)))
+          .getSingleOrNull();
+      if (existing == null || existing.deletedAt == null) return;
+
+      await upsertBookmark(
+        existing
+            .copyWith(deletedAt: const Value(null), updatedAt: now)
+            .toCompanion(false),
+      );
+    });
+  }
+
   Future<void> softDeleteBookmark(String id) {
     final now = DateTime.now().millisecondsSinceEpoch;
     return transaction(() async {

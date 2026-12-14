@@ -322,6 +322,7 @@ void main() {
         initialTotalPages: 10,
         booksDao: db.booksDao,
         annotationsDao: db.annotationsDao,
+        bookmarksDao: db.bookmarksDao,
         onPersistBrightness: persisted.add,
         brightnessDebounceDuration: const Duration(milliseconds: 80),
       );

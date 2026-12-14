@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/di/core_providers.dart';
 import '../../../../app/theme/reading_themes.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../annotations/domain/ink_stroke.dart';
+import '../../../bookshelf/presentation/widgets/red_ribbon_bookmark.dart';
 import '../../../focus_mode/presentation/focus_session_sheet.dart';
 import '../../../tts_audio/domain/tts_page_content.dart';
 import '../../../tts_audio/presentation/tts_player_panel.dart';
@@ -49,8 +51,36 @@ class ReaderChrome extends ConsumerWidget {
   final VoidCallback? onShowReadingGuide;
   final VoidCallback? onClose;
 
+  Future<void> _toggleBookmark(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final dao = ref.read(bookmarksDaoProvider);
+    final removed =
+        await controller.toggleBookmark(isDoublePage: isDoublePage);
+    if (removed.isEmpty) return;
+    messenger
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('Marcador removido.'),
+          // It covers the page bar, so it must not wait to be dismissed.
+          persist: false,
+          action: SnackBarAction(
+            label: 'Desfazer',
+            onPressed: () {
+              for (final bookmark in removed) {
+                unawaited(dao.restoreBookmark(bookmark.id));
+              }
+            },
+          ),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final bookmarks =
+        ref.watch(bookBookmarksProvider(controller.bookId)).value ??
+            const <Bookmark>[];
     final focusState = ref.watch(focusSessionStateProvider).value;
     final isFocusActive = focusState?.isActive ?? false;
 
@@ -75,10 +105,23 @@ class ReaderChrome extends ConsumerWidget {
         final crop = controller.cropConfig.value;
         final backTarget = controller.backJumpTarget.value;
         final chapterProgress = controller.currentChapterProgress;
+        final visiblePages =
+            controller.visiblePages(isDoublePage: isDoublePage);
+        final isBookmarked =
+            bookmarks.any((b) => visiblePages.contains(b.pageNumber));
 
         return Stack(
           fit: StackFit.expand,
           children: [
+            if (isBookmarked && !controller.showOverlay)
+              const Positioned(
+                key: ValueKey('reader-bookmark-ribbon'),
+                top: 0,
+                right: 28,
+                child: IgnorePointer(
+                  child: RedRibbonBookmark(isSpineView: false),
+                ),
+              ),
             if (controller.showOverlay) ...[
               _TopReaderBar(
                 title: bookTitle,
@@ -135,6 +178,9 @@ class ReaderChrome extends ConsumerWidget {
                 onPreviousSpread: () => onStepSpread(-1),
                 onNextSpread: () => onStepSpread(1),
                 onPageChanged: onJumpToPage,
+                isBookmarked: isBookmarked,
+                onToggleBookmark: () =>
+                    unawaited(_toggleBookmark(context, ref)),
               ),
             ],
             if (backTarget != null && onPopJumpBack != null)
@@ -447,184 +493,215 @@ class _TopReaderBar extends StatelessWidget {
           bottom: false,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Row(
-              children: [
-                IconButton(
-                  onPressed: onClose ?? () => Navigator.of(context).pop(),
-                  icon: Icon(
-                    onClose != null ? Icons.close : Icons.arrow_back,
-                    color: foregroundColor,
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: foregroundColor,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ),
-                IconButton(
-                  tooltip:
-                      isTtsOpen ? 'Fechar narração' : 'Ouvir em voz alta (TTS)',
-                  onPressed: onToggleTts,
-                  icon: Icon(
-                    isTtsOpen ? Icons.headphones : Icons.headphones_outlined,
-                    color:
-                        isTtsOpen ? AppPalettes.ribbonRed : foregroundColor,
-                  ),
-                ),
-                IconButton(
-                  tooltip: isFocusActive
-                      ? 'Modo Foco ativo'
-                      : 'Modo Foco (Pomodoro)',
-                  onPressed: onOpenFocus,
-                  icon: Icon(
-                    isFocusActive ? Icons.timer : Icons.timer_outlined,
-                    color:
-                        isFocusActive ? AppPalettes.ribbonRed : foregroundColor,
-                  ),
-                ),
-                IconButton(
-                  tooltip: isAnnotating
-                      ? 'Fechar barra S Pen'
-                      : 'Anotações S Pen & Post-its',
-                  onPressed: onToggleAnnotationBar,
-                  icon: Icon(
-                    isAnnotating ? Icons.draw : Icons.draw_outlined,
-                    color: isAnnotating
-                        ? AppPalettes.ribbonRed
-                        : foregroundColor,
-                  ),
-                ),
-                if (onOpenWordLookup != null)
+            child: _CompactBarActions(
+              child: Row(
+                children: [
                   IconButton(
-                    tooltip: 'Dicionário & Perguntar ao Curador',
-                    onPressed: onOpenWordLookup,
-                    icon: Icon(Icons.menu_book_outlined, color: foregroundColor),
+                    onPressed: onClose ?? () => Navigator.of(context).pop(),
+                    icon: Icon(
+                      onClose != null ? Icons.close : Icons.arrow_back,
+                      color: foregroundColor,
+                    ),
                   ),
-                IconButton(
-                  tooltip: 'Sumário',
-                  onPressed: onOpenToc,
-                  icon: Icon(Icons.toc, color: foregroundColor),
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Leitura, Transição & Enquadramento',
-                  icon: Icon(
-                    Icons.crop_free_rounded,
-                    color: (cropConfig.autoCropMargins ||
-                            cropConfig.splitDoubleScannedPages)
-                        ? AppPalettes.ribbonRed
-                        : foregroundColor,
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: foregroundColor,
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
                   ),
-                  onSelected: (action) {
-                    switch (action) {
-                      case 'turn_curl':
-                        onSelectPageTurnMode(PageTurnMode.curl);
-                      case 'turn_slide_horizontal':
-                        onSelectPageTurnMode(PageTurnMode.slideHorizontal);
-                      case 'turn_slide_vertical':
-                        onSelectPageTurnMode(PageTurnMode.slideVertical);
-                      case 'turn_none':
-                        onSelectPageTurnMode(PageTurnMode.none);
-                      case 'toggle_crop':
-                        onToggleAutoCrop();
-                      case 'toggle_split':
-                        onToggleSplitDoubleScan();
-                      case 'toggle_double':
-                        onToggleDoublePage();
-                      case 'pad_tight':
-                        onAdjustCropPadding(0.01);
-                      case 'pad_normal':
-                        onAdjustCropPadding(0.025);
-                      case 'pad_wide':
-                        onAdjustCropPadding(0.055);
-                      case 'reset_zoom':
-                        onResetZoom();
-                      case 'show_guide':
-                        onShowReadingGuide?.call();
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    const PopupMenuItem<String>(
-                      enabled: false,
-                      height: 28,
-                      child: Text(
-                        'Transição de página',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                  IconButton(
+                    tooltip:
+                        isTtsOpen ? 'Fechar narração' : 'Ouvir em voz alta (TTS)',
+                    onPressed: onToggleTts,
+                    icon: Icon(
+                      isTtsOpen ? Icons.headphones : Icons.headphones_outlined,
+                      color:
+                          isTtsOpen ? AppPalettes.ribbonRed : foregroundColor,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: isFocusActive
+                        ? 'Modo Foco ativo'
+                        : 'Modo Foco (Pomodoro)',
+                    onPressed: onOpenFocus,
+                    icon: Icon(
+                      isFocusActive ? Icons.timer : Icons.timer_outlined,
+                      color:
+                          isFocusActive ? AppPalettes.ribbonRed : foregroundColor,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: isAnnotating
+                        ? 'Fechar barra S Pen'
+                        : 'Anotações S Pen & Post-its',
+                    onPressed: onToggleAnnotationBar,
+                    icon: Icon(
+                      isAnnotating ? Icons.draw : Icons.draw_outlined,
+                      color: isAnnotating
+                          ? AppPalettes.ribbonRed
+                          : foregroundColor,
+                    ),
+                  ),
+                  if (onOpenWordLookup != null)
+                    IconButton(
+                      tooltip: 'Dicionário & Perguntar ao Curador',
+                      onPressed: onOpenWordLookup,
+                      icon: Icon(Icons.menu_book_outlined, color: foregroundColor),
+                    ),
+                  IconButton(
+                    tooltip: 'Sumário & Marcadores',
+                    onPressed: onOpenToc,
+                    icon: Icon(Icons.toc, color: foregroundColor),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Leitura, Transição & Enquadramento',
+                    icon: Icon(
+                      Icons.crop_free_rounded,
+                      color: (cropConfig.autoCropMargins ||
+                              cropConfig.splitDoubleScannedPages)
+                          ? AppPalettes.ribbonRed
+                          : foregroundColor,
+                    ),
+                    onSelected: (action) {
+                      switch (action) {
+                        case 'turn_curl':
+                          onSelectPageTurnMode(PageTurnMode.curl);
+                        case 'turn_slide_horizontal':
+                          onSelectPageTurnMode(PageTurnMode.slideHorizontal);
+                        case 'turn_slide_vertical':
+                          onSelectPageTurnMode(PageTurnMode.slideVertical);
+                        case 'turn_none':
+                          onSelectPageTurnMode(PageTurnMode.none);
+                        case 'toggle_crop':
+                          onToggleAutoCrop();
+                        case 'toggle_split':
+                          onToggleSplitDoubleScan();
+                        case 'toggle_double':
+                          onToggleDoublePage();
+                        case 'pad_tight':
+                          onAdjustCropPadding(0.01);
+                        case 'pad_normal':
+                          onAdjustCropPadding(0.025);
+                        case 'pad_wide':
+                          onAdjustCropPadding(0.055);
+                        case 'reset_zoom':
+                          onResetZoom();
+                        case 'show_guide':
+                          onShowReadingGuide?.call();
+                      }
+                    },
+                    itemBuilder: (_) => [
+                      const PopupMenuItem<String>(
+                        enabled: false,
+                        height: 28,
+                        child: Text(
+                          'Transição de página',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
-                    ),
-                    for (final mode in PageTurnMode.values)
+                      for (final mode in PageTurnMode.values)
+                        CheckedPopupMenuItem<String>(
+                          value: 'turn_${mode.storageValue}',
+                          checked: pageTurnMode == mode,
+                          child: Text(mode.label),
+                        ),
+                      const PopupMenuDivider(),
                       CheckedPopupMenuItem<String>(
-                        value: 'turn_${mode.storageValue}',
-                        checked: pageTurnMode == mode,
-                        child: Text(mode.label),
+                        value: 'toggle_crop',
+                        checked: cropConfig.autoCropMargins,
+                        child: const Text('Cortar margens brancas'),
                       ),
-                    const PopupMenuDivider(),
-                    CheckedPopupMenuItem<String>(
-                      value: 'toggle_crop',
-                      checked: cropConfig.autoCropMargins,
-                      child: const Text('Cortar margens brancas'),
-                    ),
-                    CheckedPopupMenuItem<String>(
-                      value: 'toggle_split',
-                      checked: cropConfig.splitDoubleScannedPages,
-                      child: const Text('Dividir páginas duplas escaneadas'),
-                    ),
-                    CheckedPopupMenuItem<String>(
-                      value: 'toggle_double',
-                      checked: isDoublePage,
-                      child: const Text('Visualização em página dupla'),
-                    ),
-                    const PopupMenuDivider(),
-                    const PopupMenuItem<String>(
-                      value: 'pad_tight',
-                      child: Text('Margem justa (1%)'),
-                    ),
-                    const PopupMenuItem<String>(
-                      value: 'pad_normal',
-                      child: Text('Margem padrão (2,5%)'),
-                    ),
-                    const PopupMenuItem<String>(
-                      value: 'pad_wide',
-                      child: Text('Margem confortável (5,5%)'),
-                    ),
-                    const PopupMenuDivider(),
-                    const PopupMenuItem<String>(
-                      value: 'reset_zoom',
-                      child: Text('Resetar zoom'),
-                    ),
-                    if (onShowReadingGuide != null)
+                      CheckedPopupMenuItem<String>(
+                        value: 'toggle_split',
+                        checked: cropConfig.splitDoubleScannedPages,
+                        child: const Text('Dividir páginas duplas escaneadas'),
+                      ),
+                      CheckedPopupMenuItem<String>(
+                        value: 'toggle_double',
+                        checked: isDoublePage,
+                        child: const Text('Visualização em página dupla'),
+                      ),
+                      const PopupMenuDivider(),
                       const PopupMenuItem<String>(
-                        value: 'show_guide',
-                        child: Text('Guia de leitura'),
+                        value: 'pad_tight',
+                        child: Text('Margem justa (1%)'),
                       ),
-                  ],
-                ),
-                PopupMenuButton<ReadingColorProfile>(
-                  tooltip: 'Perfil de cor',
-                  initialValue: colorProfile,
-                  icon: Icon(Icons.palette_outlined, color: foregroundColor),
-                  onSelected: onSelectProfile,
-                  itemBuilder: (_) => [
-                    for (final profile in ReadingColorProfile.values)
-                      PopupMenuItem(
-                        value: profile,
-                        child: Text(ReaderColorFilter.labelFor(profile)),
+                      const PopupMenuItem<String>(
+                        value: 'pad_normal',
+                        child: Text('Margem padrão (2,5%)'),
                       ),
-                  ],
-                ),
-              ],
+                      const PopupMenuItem<String>(
+                        value: 'pad_wide',
+                        child: Text('Margem confortável (5,5%)'),
+                      ),
+                      const PopupMenuDivider(),
+                      const PopupMenuItem<String>(
+                        value: 'reset_zoom',
+                        child: Text('Resetar zoom'),
+                      ),
+                      if (onShowReadingGuide != null)
+                        const PopupMenuItem<String>(
+                          value: 'show_guide',
+                          child: Text('Guia de leitura'),
+                        ),
+                    ],
+                  ),
+                  PopupMenuButton<ReadingColorProfile>(
+                    tooltip: 'Perfil de cor',
+                    initialValue: colorProfile,
+                    icon: Icon(Icons.palette_outlined, color: foregroundColor),
+                    onSelected: onSelectProfile,
+                    itemBuilder: (_) => [
+                      for (final profile in ReadingColorProfile.values)
+                        PopupMenuItem(
+                          value: profile,
+                          child: Text(ReaderColorFilter.labelFor(profile)),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Narrows icon buttons when the pane is too small for the full action row,
+/// so every action stays reachable on 360 dp phones and split panes.
+class _CompactBarActions extends StatelessWidget {
+  const _CompactBarActions({required this.child});
+
+  static const double _fullRowWidth = 480;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= _fullRowWidth) return child;
+        return IconButtonTheme(
+          data: IconButtonThemeData(
+            style: IconButton.styleFrom(
+              minimumSize: const Size(36, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+          child: child,
+        );
+      },
     );
   }
 }
@@ -639,6 +716,8 @@ class _BottomReaderBar extends StatelessWidget {
     required this.onPreviousSpread,
     required this.onNextSpread,
     required this.onPageChanged,
+    required this.isBookmarked,
+    required this.onToggleBookmark,
   });
 
   final int currentPage;
@@ -649,6 +728,8 @@ class _BottomReaderBar extends StatelessWidget {
   final VoidCallback onPreviousSpread;
   final VoidCallback onNextSpread;
   final ValueChanged<int> onPageChanged;
+  final bool isBookmarked;
+  final VoidCallback onToggleBookmark;
 
   @override
   Widget build(BuildContext context) {
@@ -702,6 +783,21 @@ class _BottomReaderBar extends StatelessWidget {
                         divisions: safeTotal > 1 ? safeTotal - 1 : null,
                         activeColor: AppPalettes.ribbonRed,
                         onChanged: (value) => onPageChanged(value.round()),
+                      ),
+                    ),
+                    IconButton(
+                      key: const ValueKey('btn-toggle-bookmark'),
+                      tooltip:
+                          isBookmarked ? 'Remover marcador' : 'Marcar página',
+                      isSelected: isBookmarked,
+                      onPressed: onToggleBookmark,
+                      icon: Icon(
+                        Icons.bookmark_border_rounded,
+                        color: foregroundColor,
+                      ),
+                      selectedIcon: const Icon(
+                        Icons.bookmark_rounded,
+                        color: AppPalettes.ribbonRed,
                       ),
                     ),
                     IconButton(

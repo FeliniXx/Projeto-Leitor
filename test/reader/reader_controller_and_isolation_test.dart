@@ -62,6 +62,7 @@ void main() {
         initialTotalPages: 120,
         booksDao: db.booksDao,
         annotationsDao: db.annotationsDao,
+        bookmarksDao: db.bookmarksDao,
       );
       addTearDown(() async {
         controller.dispose();
@@ -99,6 +100,7 @@ void main() {
           initialTotalPages: 120,
           booksDao: db.booksDao,
           annotationsDao: db.annotationsDao,
+          bookmarksDao: db.bookmarksDao,
           progressDebounceDuration: const Duration(milliseconds: 20),
         );
 
@@ -195,6 +197,7 @@ void main() {
           initialTotalPages: 120,
           booksDao: db.booksDao,
           annotationsDao: db.annotationsDao,
+          bookmarksDao: db.bookmarksDao,
         );
 
         var pdfPageBuilds = 0;

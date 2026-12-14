@@ -6,16 +6,23 @@ library;
 
 import 'dart:async';
 
-import 'package:drift/drift.dart' show LazyDatabase;
+import 'package:drift/drift.dart' show LazyDatabase, Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app/di/core_providers.dart';
 import 'app/theme/reading_themes.dart';
 import 'core/database/app_database.dart';
+import 'core/database/daos/bookmarks_dao.dart';
 import 'core/database/daos/books_dao.dart';
 import 'features/bookshelf/presentation/library_home_view.dart';
 import 'features/curator_search/domain/wake_word_engine.dart';
+import 'features/reader/application/reader_controller.dart';
+import 'features/reader/domain/chapter_progress_calculator.dart';
+import 'features/reader/domain/reader_pane_state.dart';
+import 'features/reader/presentation/widgets/reader_chrome.dart';
+import 'features/reader/presentation/widgets/reader_navigation_sheet.dart';
+import 'features/reader/presentation/widgets/toc_bottom_sheet.dart';
 import 'features/settings/domain/app_settings.dart';
 
 void main() {
@@ -35,6 +42,13 @@ void main() {
           ref.onDispose(db.close);
           return db;
         }),
+        booksDaoProvider.overrideWith(
+          (ref) => _PreviewBooksDao(ref.watch(appDatabaseProvider)),
+        ),
+        bookmarksDaoProvider.overrideWith(
+          (ref) => _PreviewBookmarksDao(ref.watch(appDatabaseProvider)),
+        ),
+        focusSessionStateProvider.overrideWith((ref) => const Stream.empty()),
         appSettingsStoreProvider.overrideWithValue(
           InMemoryAppSettingsStore(
             AppSettings(enableEntranceAnimation: params['entrada'] == '1'),
@@ -87,8 +101,12 @@ class _PreviewApp extends StatelessWidget {
     return MaterialApp(
       title: 'Leitor Inteligente (visualização)',
       debugShowCheckedModeBanner: false,
-      theme: AppPalettes.buildShelfTheme()
-          .copyWith(platform: TargetPlatform.android),
+      // Desktop browsers default to denser controls than a phone.
+      theme: AppPalettes.buildShelfTheme().copyWith(
+        platform: TargetPlatform.android,
+        visualDensity: VisualDensity.standard,
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+      ),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           padding: _systemBars,
@@ -106,7 +124,13 @@ class _PreviewApp extends StatelessWidget {
           }
 
           return LibraryHomeView(
-            onOpenBook: (item) => notify('Abriria "${item.book.title}"'),
+            onOpenBook: (item) => unawaited(
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => _PreviewReader(item: item),
+                ),
+              ),
+            ),
             onOpenSemanticSearch: (_) => notify('Abriria a busca semântica'),
             onOpenFocusMode: () => notify('Abriria o Modo Foco'),
             onOpenCloudSync: () => notify('Abriria a sincronização'),
@@ -119,6 +143,176 @@ class _PreviewApp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Real reader controls over a drawn page, since PDFium is not available here.
+class _PreviewReader extends ConsumerStatefulWidget {
+  const _PreviewReader({required this.item});
+
+  final BookWithProgress item;
+
+  @override
+  ConsumerState<_PreviewReader> createState() => _PreviewReaderState();
+}
+
+class _PreviewReaderState extends ConsumerState<_PreviewReader> {
+  late final _key = ReaderPaneKey(
+    paneId: 'preview',
+    bookId: widget.item.book.id,
+    initialPage: widget.item.progress?.currentPage ?? 1,
+    initialTotalPages: widget.item.book.pageCount,
+  );
+  late final List<ChapterOutlineEntry> _outline = [
+    for (var i = 0; i * 24 < widget.item.book.pageCount; i++)
+      ChapterOutlineEntry(title: 'Capítulo ${i + 1}', startPage: i * 24 + 1),
+  ];
+
+  void _jump(ReaderController controller, int page, [String? source]) {
+    if (source != null) {
+      controller.recordJump(
+        fromPage: controller.currentPage,
+        toPage: page,
+        source: source,
+      );
+    }
+    controller.setCurrentPage(page);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = ref.watch(readerControllerProvider(_key));
+    if (controller.outlineEntries.value.isEmpty) {
+      controller.outlineEntries.value = _outline;
+    }
+
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => Scaffold(
+        backgroundColor: AppPalettes.backgroundFor(controller.colorProfile),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: controller.toggleOverlay,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(32, 90, 32, 100),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    for (var i = 0; i < 24; i++)
+                      FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: i % 6 == 5 ? 0.55 : 1,
+                        child: const SizedBox(
+                          height: 5,
+                          child: ColoredBox(color: Color(0x66806F5C)),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            ReaderChrome(
+              bookTitle: widget.item.book.title,
+              controller: controller,
+              isDoublePage: false,
+              ttsLoader: (_) async => null,
+              onJumpToPage: (page) => _jump(controller, page),
+              onStepSpread: (delta) =>
+                  _jump(controller, controller.currentPage + delta),
+              onPopJumpBack: () {
+                final page = controller.popJumpBack();
+                if (page != null) _jump(controller, page);
+              },
+              onOpenWordLookup: () {},
+              onResetZoom: () {},
+              onOpenToc: () => unawaited(
+                showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => ReaderNavigationSheet(
+                    bookId: widget.item.book.id,
+                    toc: TocBottomSheet(
+                      entries: _outline,
+                      onSelectPage: (page) => _jump(controller, page, 'toc'),
+                    ),
+                    onSelectBookmarkPage: (page) =>
+                        _jump(controller, page, 'bookmark'),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PreviewBooksDao extends BooksDao {
+  _PreviewBooksDao(super.db);
+
+  @override
+  Future<void> updateReadingProgress({
+    required String bookId,
+    required int currentPage,
+    int additionalSeconds = 0,
+  }) async {}
+}
+
+/// Keeps bookmarks in memory until the page is reloaded.
+class _PreviewBookmarksDao extends BookmarksDao {
+  _PreviewBookmarksDao(super.db);
+
+  final _byId = <String, Bookmark>{};
+  final _changes = StreamController<void>.broadcast();
+
+  void _put(Bookmark bookmark) {
+    _byId[bookmark.id] = bookmark;
+    _changes.add(null);
+  }
+
+  @override
+  Stream<List<Bookmark>> watchBookBookmarks(String bookId) async* {
+    yield await getBookBookmarks(bookId);
+    yield* _changes.stream.asyncMap((_) => getBookBookmarks(bookId));
+  }
+
+  @override
+  Future<List<Bookmark>> getBookBookmarks(String bookId) async => [
+        for (final b in _byId.values)
+          if (b.bookId == bookId && b.deletedAt == null) b,
+      ]..sort((a, b) => a.pageNumber.compareTo(b.pageNumber));
+
+  @override
+  Future<void> upsertBookmark(BookmarksCompanion companion) async => _put(
+        Bookmark(
+          id: companion.id.value,
+          bookId: companion.bookId.value,
+          pageNumber: companion.pageNumber.value,
+          label: companion.label.value,
+          createdAt: companion.createdAt.value,
+          updatedAt: companion.updatedAt.value,
+        ),
+      );
+
+  @override
+  Future<void> renameBookmark(
+    String id, {
+    required String label,
+    String? note,
+  }) async =>
+      _put(_byId[id]!.copyWith(label: label, note: Value(note)));
+
+  @override
+  Future<void> softDeleteBookmark(String id) async =>
+      _put(_byId[id]!.copyWith(deletedAt: const Value(1)));
+
+  @override
+  Future<void> restoreBookmark(String id) async =>
+      _put(_byId[id]!.copyWith(deletedAt: const Value(null)));
 }
 
 class _SilentSpeechSource implements OfflineSpeechFrameSource {

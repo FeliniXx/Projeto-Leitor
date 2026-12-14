@@ -23,6 +23,7 @@ import 'widgets/page_curl_viewport.dart';
 import 'widgets/pdf_viewport_layer.dart';
 import 'widgets/reader_chrome.dart';
 import 'widgets/reader_guide_overlay.dart';
+import 'widgets/reader_navigation_sheet.dart';
 import 'widgets/toc_bottom_sheet.dart';
 import 'widgets/word_lookup_sheet.dart';
 
@@ -346,18 +347,26 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (_) => TocBottomSheet(
-        entries: _tocResult.entries,
-        source: _tocResult.source,
-        isLoading: _loadingToc,
-        onReanalyze: () {
-          Navigator.of(context).pop();
-          _ensureOutlineLoaded(document, forceRefresh: true);
-        },
-        onSelectPage: (page) => _jumpToPage(
+      builder: (_) => ReaderNavigationSheet(
+        bookId: widget.item.book.id,
+        toc: TocBottomSheet(
+          entries: _tocResult.entries,
+          source: _tocResult.source,
+          isLoading: _loadingToc,
+          onReanalyze: () {
+            Navigator.of(context).pop();
+            _ensureOutlineLoaded(document, forceRefresh: true);
+          },
+          onSelectPage: (page) => _jumpToPage(
+            page,
+            isDoublePage: isDoublePage,
+            jumpSource: 'toc',
+          ),
+        ),
+        onSelectBookmarkPage: (page) => _jumpToPage(
           page,
           isDoublePage: isDoublePage,
-          jumpSource: 'toc',
+          jumpSource: 'bookmark',
         ),
       ),
     );

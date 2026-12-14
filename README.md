@@ -118,4 +118,4 @@ flutter build appbundle --release             # Play Store
 dart tool/preview/servidor.dart
 ```
 
-Abra <http://localhost:8123>. A página mostra a tela inicial real do app com livros fictícios (`lib/main_preview.dart`), recompila a cada arquivo salvo em `lib/` ou `assets/` e permite trocar aparelho, orientação e tamanho do texto. Não há banco de dados, leitor de PDF nem recursos nativos: o que depende deles só mostra um aviso ou não funciona. A validação final continua sendo no aparelho.
+Abra <http://localhost:8123>. A página mostra a tela inicial real do app com livros fictícios (`lib/main_preview.dart`), recompila a cada arquivo salvo em `lib/` ou `assets/` e permite trocar aparelho, orientação e tamanho do texto. Não há banco de dados, leitor de PDF nem recursos nativos: tocar num livro abre os controles do leitor sobre uma página fictícia, e o que depende do resto só mostra um aviso ou não funciona. A validação final continua sendo no aparelho.
