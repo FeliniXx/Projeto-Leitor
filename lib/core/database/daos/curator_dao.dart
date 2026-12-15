@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../app_database.dart';
 import '../tables/tables.dart';
+import 'books_dao.dart';
 
 part 'curator_dao.g.dart';
 
@@ -70,7 +71,8 @@ class CuratorDao extends DatabaseAccessor<AppDatabase> with _$CuratorDaoMixin {
 
   /// Persists AI-generated tags, creates/updates thematic shelves, links the book,
   /// optionally updates `aiSummary` / `indexingStatus`, and moves the book out of
-  /// `shelf_inbox` when at least one thematic shelf is assigned.
+  /// `shelf_inbox` when at least one thematic shelf is assigned. A shelf chosen
+  /// by the user is left alone.
   Future<void> applyAutoTagsAndShelves({
     required String bookId,
     required List<String> tags,
@@ -98,7 +100,13 @@ class CuratorDao extends DatabaseAccessor<AppDatabase> with _$CuratorDaoMixin {
         );
       }
 
-      if (shelfAssignments.isNotEmpty) {
+      final links = await (select(bookShelves)
+            ..where((t) => t.bookId.equals(bookId)))
+          .get();
+      final chosenByUser = links
+          .any((l) => l.confidence >= BooksDao.manualShelfConfidence);
+
+      if (shelfAssignments.isNotEmpty && !chosenByUser) {
         // Remove inbox link once AI categorizes into thematic shelves.
         await (delete(bookShelves)
               ..where(

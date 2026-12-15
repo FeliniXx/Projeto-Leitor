@@ -60,17 +60,17 @@ void main() {
         ),
         speechFrameSourceProvider.overrideWithValue(_SilentSpeechSource()),
         curatorProfileProvider.overrideWith((ref) => Stream.value(null)),
-        shelvesProvider.overrideWith((ref) => Stream.value(_shelves)),
-        bookShelfLinksProvider.overrideWith((ref) => Stream.value(_links)),
+        shelvesProvider.overrideWith((ref) => _live(() => [..._shelves])),
+        bookShelfLinksProvider.overrideWith((ref) => _live(() => [..._links])),
         filteredBooksProvider.overrideWith((ref) {
           final filter = ref.watch(bookFilterProvider);
-          return Stream.value(
-            _books.where((item) => _matches(item, filter)).toList(),
+          return _live(
+            () => _books.where((item) => _matches(item, filter)).toList(),
           );
         }),
         inProgressBooksProvider.overrideWith(
-          (ref) => Stream.value(
-            _books
+          (ref) => _live(
+            () => _books
                 .where((item) => item.book.readingStatus == 'in_progress')
                 .toList(),
           ),
@@ -266,6 +266,75 @@ class _PreviewBooksDao extends BooksDao {
     required int currentPage,
     int additionalSeconds = 0,
   }) async {}
+
+  void _updateBook(String bookId, Book Function(Book book) change) {
+    final index = _books.indexWhere((item) => item.book.id == bookId);
+    final item = _books[index];
+    _books[index] = BookWithProgress(
+      book: change(item.book),
+      progress: item.progress,
+    );
+    _libraryChanges.add(null);
+  }
+
+  @override
+  Future<void> setBookCompleted(
+    String bookId, {
+    required bool completed,
+  }) async =>
+      _updateBook(
+        bookId,
+        (book) => book.copyWith(
+          readingStatus: completed ? 'completed' : 'in_progress',
+        ),
+      );
+
+  @override
+  Future<void> updateBookOrganization({
+    required String bookId,
+    String? seriesName,
+    bool clearSeries = false,
+    int? seriesIndex,
+    bool? isFavorite,
+    bool? isToRead,
+    String? preferredTtsLanguage,
+    bool clearPreferredTtsLanguage = false,
+  }) async =>
+      _updateBook(
+        bookId,
+        (book) => book.copyWith(isFavorite: isFavorite, isToRead: isToRead),
+      );
+
+  @override
+  Future<void> renameShelf(String shelfId, String name) async {
+    final index = _shelves.indexWhere((shelf) => shelf.id == shelfId);
+    _shelves[index] = _shelves[index].copyWith(name: name);
+    _libraryChanges.add(null);
+  }
+
+  @override
+  Future<void> moveBookToShelf(String bookId, String shelfId) async {
+    _links
+      ..removeWhere((link) => link.bookId == bookId)
+      ..add(BookShelf(bookId: bookId, shelfId: shelfId, confidence: 2));
+    _shelves.removeWhere(
+      (shelf) => !_links.any((link) => link.shelfId == shelf.id),
+    );
+    _libraryChanges.add(null);
+  }
+
+  @override
+  Future<void> moveBookToNewShelf(String bookId, String name) async {
+    final shelf = Shelf(
+      id: 'novo-${_shelves.length}-$name',
+      name: name,
+      isAiGenerated: false,
+      sortOrder: 0,
+      updatedAt: 0,
+    );
+    _shelves.add(shelf);
+    await moveBookToShelf(bookId, shelf.id);
+  }
 }
 
 /// Sample annotations for every book, kept until the page is reloaded.
@@ -426,6 +495,14 @@ class _SilentSpeechSource implements OfflineSpeechFrameSource {
 
   @override
   Future<void> stopCapture() async {}
+}
+
+final _libraryChanges = StreamController<void>.broadcast();
+
+/// Emits the sample library now and after every change made in the preview.
+Stream<T> _live<T>(T Function() read) async* {
+  yield read();
+  yield* _libraryChanges.stream.map((_) => read());
 }
 
 bool _matches(BookWithProgress item, BookFilter filter) {

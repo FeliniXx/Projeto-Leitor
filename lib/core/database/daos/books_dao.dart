@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
 
 import '../app_database.dart';
 import '../tables/tables.dart';
@@ -141,6 +142,12 @@ class BookWithProgress {
 )
 class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
   BooksDao(super.db);
+
+  /// Link confidence of a shelf chosen by the user. It is above the 0..1 range
+  /// of automatic suggestions, so those never override the choice.
+  static const double manualShelfConfidence = 2;
+
+  static const String _inboxShelfId = 'shelf_inbox';
 
   Future<Book?> findById(String bookId) {
     return (select(books)
@@ -429,10 +436,15 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
         ),
       );
 
-      final nextStatus = _deriveStatus(
-        currentPage: clampedPage,
-        pageCount: book.pageCount,
-      );
+      // A finished book stays finished when revisited, until unmarked.
+      final wasCompleted =
+          book.readingStatus == ReadingStatus.completed.storageValue;
+      final nextStatus = wasCompleted
+          ? ReadingStatus.completed
+          : _deriveStatus(
+              currentPage: clampedPage,
+              pageCount: book.pageCount,
+            );
 
       await (update(books)..where((t) => t.id.equals(bookId))).write(
         BooksCompanion(
@@ -456,6 +468,97 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
         },
         nowMs: now,
       );
+    });
+  }
+
+  /// Marks a book as finished, or back to the status its progress implies.
+  Future<void> setBookCompleted(String bookId, {required bool completed}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    return transaction(() async {
+      final progress = await (select(readingProgresses)
+            ..where((t) => t.bookId.equals(bookId)))
+          .getSingleOrNull();
+      final status = completed
+          ? ReadingStatus.completed
+          : (progress?.furthestPage ?? 1) > 1
+              ? ReadingStatus.inProgress
+              : ReadingStatus.unread;
+
+      await (update(books)..where((t) => t.id.equals(bookId))).write(
+        BooksCompanion(
+          readingStatus: Value(status.storageValue),
+          updatedAt: Value(now),
+        ),
+      );
+      await _enqueueSync(
+        entityType: 'book',
+        entityId: bookId,
+        operation: 'upsert',
+        payload: {
+          'id': bookId,
+          'reading_status': status.storageValue,
+          'updated_at': now,
+        },
+        nowMs: now,
+      );
+    });
+  }
+
+  Future<void> renameShelf(String shelfId, String name) {
+    return (update(shelves)..where((t) => t.id.equals(shelfId))).write(
+      ShelvesCompanion(
+        name: Value(name.trim()),
+        updatedAt: Value(DateTime.now().millisecondsSinceEpoch),
+      ),
+    );
+  }
+
+  /// Creates a shelf named [name] holding [bookId].
+  Future<void> moveBookToNewShelf(String bookId, String name) {
+    return transaction(() async {
+      final shelfId = 'shelf_user_${const Uuid().v4()}';
+      await into(shelves).insert(
+        ShelvesCompanion.insert(
+          id: shelfId,
+          name: name.trim(),
+          isAiGenerated: const Value(false),
+          sortOrder: const Value(5),
+          updatedAt: DateTime.now().millisecondsSinceEpoch,
+        ),
+      );
+      await moveBookToShelf(bookId, shelfId);
+    });
+  }
+
+  /// Moves a book to [shelfId] only, dropping shelves left without books.
+  Future<void> moveBookToShelf(String bookId, String shelfId) {
+    return transaction(() async {
+      final previous = await (select(bookShelves)
+            ..where((t) => t.bookId.equals(bookId)))
+          .get();
+      await (delete(bookShelves)..where((t) => t.bookId.equals(bookId))).go();
+      await into(bookShelves).insert(
+        BookShelvesCompanion.insert(
+          bookId: bookId,
+          shelfId: shelfId,
+          confidence: const Value(manualShelfConfidence),
+        ),
+      );
+
+      for (final link in previous) {
+        if (link.shelfId == shelfId || link.shelfId == _inboxShelfId) continue;
+        final remaining = await (select(bookShelves).join([
+          innerJoin(books, books.id.equalsExp(bookShelves.bookId)),
+        ])
+              ..where(
+                bookShelves.shelfId.equals(link.shelfId) &
+                    books.deletedAt.isNull(),
+              ))
+            .get();
+        if (remaining.isEmpty) {
+          await (delete(shelves)..where((t) => t.id.equals(link.shelfId))).go();
+        }
+      }
     });
   }
 

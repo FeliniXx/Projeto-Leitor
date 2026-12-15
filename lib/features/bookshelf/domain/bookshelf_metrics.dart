@@ -47,6 +47,33 @@ class BookshelfMetrics {
         : const Color(0xFFF7F1E6);
   }
 
+  /// Shelf where [bookId] is displayed, or `null` when it has none.
+  static String? primaryShelfId({
+    required String bookId,
+    required List<Shelf> shelves,
+    required List<BookShelf> links,
+  }) {
+    final shelfOrder = <String, int>{
+      for (var i = 0; i < shelves.length; i++) shelves[i].id: i,
+    };
+    final bookLinks = links
+        .where((l) => l.bookId == bookId && shelfOrder.containsKey(l.shelfId))
+        .toList();
+    return bookLinks.isEmpty ? null : _bestLink(bookLinks, shelfOrder).shelfId;
+  }
+
+  static BookShelf _bestLink(
+    List<BookShelf> links,
+    Map<String, int> shelfOrder,
+  ) {
+    return links.reduce((best, candidate) {
+      final isBetter = candidate.confidence > best.confidence ||
+          (candidate.confidence == best.confidence &&
+              shelfOrder[candidate.shelfId]! < shelfOrder[best.shelfId]!);
+      return isBetter ? candidate : best;
+    });
+  }
+
   /// Groups filtered [books] into their single primary shelf while omitting
   /// empty blocks. When [excludeInProgress] is `true`, books actively being
   /// read (`in_progress`) are left strictly for the foreground Mesa de Leitura.
@@ -88,17 +115,7 @@ class BookshelfMetrics {
           bookLinks.any((l) => l.shelfId == focusedShelfId)) {
         chosenShelfId = focusedShelfId;
       } else {
-        var best = bookLinks.first;
-        for (var i = 1; i < bookLinks.length; i++) {
-          final candidate = bookLinks[i];
-          if (candidate.confidence > best.confidence ||
-              (candidate.confidence == best.confidence &&
-                  shelfOrder[candidate.shelfId]! <
-                      shelfOrder[best.shelfId]!)) {
-            best = candidate;
-          }
-        }
-        chosenShelfId = best.shelfId;
+        chosenShelfId = _bestLink(bookLinks, shelfOrder).shelfId;
       }
 
       shelfToBooks.putIfAbsent(chosenShelfId, () => []).add(item);

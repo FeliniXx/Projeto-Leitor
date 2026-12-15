@@ -22,12 +22,14 @@ class BookBlockCard extends StatefulWidget {
     required this.group,
     required this.onBookTap,
     this.onBookActions,
+    this.onRenameShelf,
     this.initiallyExpanded = false,
   });
 
   final BookshelfGroup group;
   final ValueChanged<BookWithProgress> onBookTap;
   final ValueChanged<BookWithProgress>? onBookActions;
+  final VoidCallback? onRenameShelf;
   final bool initiallyExpanded;
 
   @override
@@ -152,14 +154,27 @@ class _BookBlockCardState extends State<BookBlockCard> {
                 child: Row(
                   children: [
                     Flexible(
-                      child: Text(
-                        shelf.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: AppPalettes.inkPrimary,
-                            ),
+                      child: InkWell(
+                        onTap: widget.onRenameShelf,
+                        borderRadius: BorderRadius.circular(6),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          child: Text(
+                            shelf.name,
+                            semanticsLabel: widget.onRenameShelf == null
+                                ? null
+                                : '${shelf.name}, renomear prateleira',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: AppPalettes.inkPrimary,
+                                ),
+                          ),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),

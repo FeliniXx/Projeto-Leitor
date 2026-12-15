@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/di/core_providers.dart';
+import '../../../core/database/app_database.dart';
 import '../../../core/database/daos/books_dao.dart';
 import '../../curator_search/domain/curator_avatar_config.dart';
 import '../../curator_search/domain/wake_word_engine.dart';
@@ -15,6 +16,7 @@ import 'reading_desk_view.dart';
 import 'widgets/book_actions_sheet.dart';
 import 'widgets/book_block_card.dart';
 import 'widgets/library_filter_sheet.dart';
+import 'widgets/shelf_dialogs.dart';
 import 'widgets/wood_shelf_surface.dart';
 
 /// Spatial Home environment combining:
@@ -172,6 +174,17 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
     );
   }
 
+  Future<void> _renameShelf(Shelf shelf) async {
+    final dao = ref.read(booksDaoProvider);
+    final name = await showShelfNameDialog(
+      context,
+      title: 'Renomear prateleira',
+      shelves: ref.read(shelvesProvider).asData?.value ?? const [],
+      initialName: shelf.name,
+    );
+    if (name != null) await dao.renameShelf(shelf.id, name);
+  }
+
   void _openBookActions(BookWithProgress item) {
     unawaited(
       showModalBottomSheet<void>(
@@ -323,6 +336,7 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
                       wakeWordEnabled: settings.enableWakeWord,
                       wakeWordState: wakeState,
                       onResumeBook: widget.onOpenBook,
+                      onBookActions: _openBookActions,
                       onActivateCurator: () => _openCuratorAssistant(),
                       onImportPdf: widget.onImportPdf,
                     ),
@@ -406,6 +420,9 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
                               group: groups[index],
                               onBookTap: widget.onOpenBook,
                               onBookActions: _openBookActions,
+                              onRenameShelf: () => unawaited(
+                                _renameShelf(groups[index].shelf),
+                              ),
                             );
                           },
                         ),

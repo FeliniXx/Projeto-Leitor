@@ -4,12 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/di/core_providers.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../../core/database/daos/books_dao.dart';
 import '../../../../core/database/tables/tables.dart';
 import '../../../sync/application/cloud_pdf_transfer_service.dart';
+import '../../domain/bookshelf_metrics.dart';
+import 'shelf_dialogs.dart';
 
-/// Bottom sheet exposing per-book organization controls (`isFavorite`,
-/// `isToRead`, series/volume, preferred TTS language), OCR/reindexing trigger,
+/// Bottom sheet exposing per-book organization controls (reading status,
+/// quick lists, shelf, series/volume, preferred TTS language), OCR/reindexing trigger,
 /// split-screen opening, local PDF offloading, and soft deletion without
 /// requiring `pdfrx`.
 class BookActionsSheet extends ConsumerStatefulWidget {
@@ -35,6 +38,7 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
   late String? _author = widget.item.book.author;
   late bool _isFavorite = widget.item.book.isFavorite;
   late bool _isToRead = widget.item.book.isToRead;
+  late bool _isCompleted = widget.item.status == ReadingStatus.completed;
   late String? _seriesName = widget.item.book.seriesName;
   late int? _seriesIndex = widget.item.book.seriesIndex;
   late String? _preferredTtsLang = widget.item.book.preferredTtsLanguage;
@@ -57,6 +61,29 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
           bookId: widget.item.book.id,
           isToRead: value,
         );
+  }
+
+  Future<void> _toggleCompleted(bool value) async {
+    setState(() => _isCompleted = value);
+    await ref
+        .read(booksDaoProvider)
+        .setBookCompleted(widget.item.book.id, completed: value);
+  }
+
+  Future<void> _moveToShelf(List<Shelf> shelves, String? currentShelfId) async {
+    final dao = ref.read(booksDaoProvider);
+    final choice = await showShelfPicker(
+      context,
+      shelves: shelves,
+      currentShelfId: currentShelfId,
+    );
+    if (choice == null) return;
+    final newName = choice.newName;
+    if (newName != null) {
+      await dao.moveBookToNewShelf(widget.item.book.id, newName);
+    } else {
+      await dao.moveBookToShelf(widget.item.book.id, choice.shelfId!);
+    }
   }
 
   Future<void> _editSeriesAndLanguage() async {
@@ -293,6 +320,15 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
         _cloudProvider == activeCloudType.id &&
         _cloudFileId != null;
 
+    final shelves = ref.watch(shelvesProvider).asData?.value ?? const [];
+    final shelfId = BookshelfMetrics.primaryShelfId(
+      bookId: book.id,
+      shelves: shelves,
+      links: ref.watch(bookShelfLinksProvider).asData?.value ?? const [],
+    );
+    final shelfName =
+        shelves.where((s) => s.id == shelfId).firstOrNull?.name;
+
     final currentPage = widget.item.progress?.currentPage ?? 1;
     final seriesLabel = _seriesName == null
         ? 'Definir série, volume ou idioma TTS'
@@ -323,7 +359,37 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
                 '${_isDownloaded ? 'PDF offline' : 'Somente nuvem/offloaded'}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                children: [
+                  FilterChip(
+                    key: const ValueKey('action-toggle-completed'),
+                    label: const Text('Concluído'),
+                    selected: _isCompleted,
+                    onSelected: isTransferring
+                        ? null
+                        : (v) => unawaited(_toggleCompleted(v)),
+                  ),
+                  FilterChip(
+                    key: const ValueKey('action-toggle-favorite'),
+                    label: const Text('Favorito'),
+                    selected: _isFavorite,
+                    onSelected: isTransferring
+                        ? null
+                        : (v) => unawaited(_toggleFavorite(v)),
+                  ),
+                  FilterChip(
+                    key: const ValueKey('action-toggle-to-read'),
+                    label: const Text('Para ler'),
+                    selected: _isToRead,
+                    onSelected: isTransferring
+                        ? null
+                        : (v) => unawaited(_toggleToRead(v)),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
               const Divider(height: 1),
               ListTile(
                 key: const ValueKey('action-edit-metadata'),
@@ -335,21 +401,15 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
                     ? null
                     : () => unawaited(_editTitleAndAuthor()),
               ),
-              SwitchListTile(
-                key: const ValueKey('action-toggle-favorite'),
-                secondary: const Icon(Icons.star_outline_rounded),
-                title: const Text('Favorito'),
-                value: _isFavorite,
-                onChanged:
-                    isTransferring ? null : (v) => unawaited(_toggleFavorite(v)),
-              ),
-              SwitchListTile(
-                key: const ValueKey('action-toggle-to-read'),
-                secondary: const Icon(Icons.bookmark_add_outlined),
-                title: const Text('Lista Para Ler'),
-                value: _isToRead,
-                onChanged:
-                    isTransferring ? null : (v) => unawaited(_toggleToRead(v)),
+              ListTile(
+                key: const ValueKey('action-move-shelf'),
+                leading: const Icon(Icons.shelves),
+                title: const Text('Prateleira'),
+                subtitle: Text(shelfName ?? 'Sem prateleira'),
+                trailing: const Icon(Icons.chevron_right_rounded, size: 18),
+                onTap: isTransferring
+                    ? null
+                    : () => unawaited(_moveToShelf(shelves, shelfId)),
               ),
               ListTile(
                 key: const ValueKey('action-edit-series'),

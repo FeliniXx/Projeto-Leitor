@@ -22,6 +22,7 @@ class ReadingDeskView extends StatelessWidget {
     required this.onResumeBook,
     required this.onActivateCurator,
     this.onImportPdf,
+    this.onBookActions,
     this.collectionBooks = const [],
     this.animatePresentation = true,
     this.avatarConfig = const CuratorAvatarConfig(),
@@ -35,6 +36,7 @@ class ReadingDeskView extends StatelessWidget {
   final ValueChanged<BookWithProgress> onResumeBook;
   final VoidCallback onActivateCurator;
   final VoidCallback? onImportPdf;
+  final ValueChanged<BookWithProgress>? onBookActions;
   final CuratorAvatarConfig avatarConfig;
   final bool wakeWordEnabled;
   final WakeWordState wakeWordState;
@@ -133,9 +135,11 @@ class ReadingDeskView extends StatelessWidget {
                 separatorBuilder: (_, __) => const SizedBox(width: 12),
                 itemBuilder: (context, index) {
                   final item = inProgressBooks[index];
+                  final onActions = onBookActions;
                   return _DeskBookCard(
                     item: item,
                     onTap: () => onResumeBook(item),
+                    onActions: onActions == null ? null : () => onActions(item),
                   );
                 },
               ),
@@ -150,16 +154,17 @@ class _DeskBookCard extends StatelessWidget {
   const _DeskBookCard({
     required this.item,
     required this.onTap,
+    this.onActions,
   });
 
   final BookWithProgress item;
   final VoidCallback onTap;
+  final VoidCallback? onActions;
 
   @override
   Widget build(BuildContext context) {
     final book = item.book;
     final page = item.progress?.currentPage ?? 1;
-    final pct = (item.completionRatio * 100).round();
     final coverColor = BookshelfMetrics.parseHexColor(book.spineColorHex);
     final hasCover = book.coverImagePath != null &&
         book.coverImagePath!.isNotEmpty &&
@@ -268,14 +273,38 @@ class _DeskBookCard extends StatelessWidget {
                           color: AppPalettes.ribbonRed,
                         ),
                       ),
-                      const SizedBox(height: 5),
-                      Text(
-                        'Retomar p. $page ($pct%)',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: AppPalettes.ribbonRed,
-                        ),
+                      if (onActions == null) const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Retomar p. $page',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: AppPalettes.ribbonRed,
+                              ),
+                            ),
+                          ),
+                          if (onActions != null)
+                            IconButton(
+                              key: ValueKey('desk-actions-${book.id}'),
+                              tooltip: 'Opções do livro',
+                              onPressed: onActions,
+                              iconSize: 18,
+                              color: AppPalettes.inkPrimary
+                                  .withValues(alpha: 0.72),
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size(36, 32),
+                                padding: EdgeInsets.zero,
+                                tapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              icon: const Icon(Icons.more_vert_rounded),
+                            ),
+                        ],
                       ),
                     ],
                   ),
