@@ -373,6 +373,17 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
           isDoublePage: isDoublePage,
           jumpSource: 'annotation',
         ),
+        onSearch: (query) => ref
+            .read(hybridSearchEngineProvider)
+            .search(query, bookId: widget.item.book.id),
+        onSelectSearchPage: (page) => _jumpToPage(
+          page,
+          isDoublePage: isDoublePage,
+          jumpSource: 'search',
+        ),
+        searchNotice: ReaderNavigationSheet.searchNoticeFor(
+          widget.item.book.indexingStatus,
+        ),
       ),
     );
   }

@@ -17,6 +17,7 @@ import 'core/database/daos/annotations_dao.dart';
 import 'core/database/daos/bookmarks_dao.dart';
 import 'core/database/daos/books_dao.dart';
 import 'features/bookshelf/presentation/library_home_view.dart';
+import 'features/curator_search/domain/hybrid_search_engine.dart';
 import 'features/curator_search/domain/wake_word_engine.dart';
 import 'features/reader/application/reader_controller.dart';
 import 'features/reader/domain/chapter_progress_calculator.dart';
@@ -246,6 +247,23 @@ class _PreviewReaderState extends ConsumerState<_PreviewReader> {
                         _jump(controller, page, 'bookmark'),
                     onSelectAnnotationPage: (page) =>
                         _jump(controller, page, 'annotation'),
+                    onSearch: (query) async => [
+                      for (final (i, page) in [12, 47, 130].indexed)
+                        SearchHit(
+                          chunkId: i,
+                          bookId: widget.item.book.id,
+                          bookTitle: widget.item.book.title,
+                          bookAuthor: null,
+                          coverImagePath: null,
+                          pageNumber: page,
+                          chapterTitle: 'Capítulo ${page ~/ 24 + 1}',
+                          snippet:
+                              'Trecho de exemplo da página $page com a palavra "$query" no meio do texto encontrado.',
+                          rrfScore: 1,
+                        ),
+                    ],
+                    onSelectSearchPage: (page) =>
+                        _jump(controller, page, 'search'),
                   ),
                 ),
               ),
