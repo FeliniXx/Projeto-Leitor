@@ -160,4 +160,11 @@ void main() {
     expect(filteredGroups.single.shelf.id, equals('s_tech'));
     expect(filteredGroups.single.books.single.book.id, equals('b_multi'));
   });
+
+  test('formats reading time compactly', () {
+    expect(BookshelfMetrics.formatReadingTime(59), isNull);
+    expect(BookshelfMetrics.formatReadingTime(25 * 60 + 30), '25 min');
+    expect(BookshelfMetrics.formatReadingTime(4 * 3600), '4 h');
+    expect(BookshelfMetrics.formatReadingTime(4 * 3600 + 20 * 60), '4 h 20 min');
+  });
 }

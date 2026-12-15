@@ -103,6 +103,22 @@ void main() {
       expect(await saved(), isEmpty);
     });
 
+    test('reading time pauses while the app is in the background', () async {
+      Future<int> seconds() async =>
+          (await db.select(db.readingProgresses).getSingle())
+              .totalReadingSeconds;
+
+      controller.setAppVisible(false);
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      await controller.flushProgress();
+      expect(await seconds(), 0);
+
+      controller.setAppVisible(true);
+      await Future<void>.delayed(const Duration(milliseconds: 1100));
+      await controller.flushProgress();
+      expect(await seconds(), greaterThanOrEqualTo(1));
+    });
+
     test('ignores a double tap while the first toggle is being saved',
         () async {
       await Future.wait([

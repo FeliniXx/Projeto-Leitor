@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/database/app_database.dart';
@@ -32,6 +33,13 @@ final readerControllerProvider = Provider.autoDispose
     annotationsDao: ref.watch(annotationsDaoProvider),
     bookmarksDao: ref.watch(bookmarksDaoProvider),
   );
+  final lifecycle = AppLifecycleListener(
+    onStateChange: (state) => controller.setAppVisible(
+      state == AppLifecycleState.resumed ||
+          state == AppLifecycleState.inactive,
+    ),
+  );
+  ref.onDispose(lifecycle.dispose);
   ref.onDispose(controller.dispose);
   return controller;
 });

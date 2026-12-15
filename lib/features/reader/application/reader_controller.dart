@@ -438,6 +438,17 @@ class ReaderController extends ChangeNotifier {
     }
   }
 
+  /// Counts reading time only while the app is on screen.
+  void setAppVisible(bool visible) {
+    if (_disposed) return;
+    if (visible) {
+      if (!_sessionStopwatch.isRunning) _sessionStopwatch.start();
+    } else if (_sessionStopwatch.isRunning) {
+      _sessionStopwatch.stop();
+      unawaited(flushProgress());
+    }
+  }
+
   void scheduleProgressSave() {
     _progressDebounce?.cancel();
     _progressDebounce = Timer(_progressDebounceDuration, () {

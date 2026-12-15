@@ -47,6 +47,16 @@ class BookshelfMetrics {
         : const Color(0xFFF7F1E6);
   }
 
+  /// Reading time such as "25 min" or "4 h 20 min"; `null` under a minute.
+  static String? formatReadingTime(int seconds) {
+    final minutes = seconds ~/ 60;
+    if (minutes < 1) return null;
+    if (minutes < 60) return '$minutes min';
+    final hours = minutes ~/ 60;
+    final rest = minutes % 60;
+    return rest == 0 ? '$hours h' : '$hours h $rest min';
+  }
+
   /// Shelf where [bookId] is displayed, or `null` when it has none.
   static String? primaryShelfId({
     required String bookId,

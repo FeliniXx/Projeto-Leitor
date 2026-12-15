@@ -330,6 +330,9 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
         shelves.where((s) => s.id == shelfId).firstOrNull?.name;
 
     final currentPage = widget.item.progress?.currentPage ?? 1;
+    final readingTime = BookshelfMetrics.formatReadingTime(
+      widget.item.progress?.totalReadingSeconds ?? 0,
+    );
     final seriesLabel = _seriesName == null
         ? 'Definir série, volume ou idioma TTS'
         : _seriesIndex != null
@@ -356,7 +359,8 @@ class _BookActionsSheetState extends ConsumerState<BookActionsSheet> {
               Text(
                 '${_author ?? 'Autor desconhecido'} • '
                 'p. $currentPage/${book.pageCount > 0 ? book.pageCount : '?'} • '
-                '${_isDownloaded ? 'PDF offline' : 'Somente nuvem/offloaded'}',
+                '${_isDownloaded ? 'PDF offline' : 'Somente nuvem/offloaded'}'
+                '${readingTime == null ? '' : ' • $readingTime lidos'}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 10),
