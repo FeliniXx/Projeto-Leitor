@@ -1,5 +1,57 @@
 import 'dart:convert';
 
+/// Shelf exchanged across devices so names and user-made shelves follow books.
+class SyncShelfDto {
+  const SyncShelfDto({
+    required this.id,
+    required this.name,
+    required this.isAiGenerated,
+    required this.sortOrder,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final String name;
+  final bool isAiGenerated;
+  final int sortOrder;
+  final int updatedAt;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'is_ai_generated': isAiGenerated,
+        'sort_order': sortOrder,
+        'updated_at': updatedAt,
+      };
+
+  factory SyncShelfDto.fromJson(Map<String, dynamic> j) => SyncShelfDto(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        isAiGenerated: (j['is_ai_generated'] as bool?) ?? true,
+        sortOrder: (j['sort_order'] as num?)?.toInt() ?? 0,
+        updatedAt: (j['updated_at'] as num).toInt(),
+      );
+}
+
+/// One shelf a book sits on, with the confidence that ranks its shelves.
+class SyncShelfLinkDto {
+  const SyncShelfLinkDto({required this.shelfId, required this.confidence});
+
+  final String shelfId;
+  final double confidence;
+
+  Map<String, dynamic> toJson() => {
+        'shelf_id': shelfId,
+        'confidence': confidence,
+      };
+
+  factory SyncShelfLinkDto.fromJson(Map<String, dynamic> j) =>
+      SyncShelfLinkDto(
+        shelfId: j['shelf_id'] as String,
+        confidence: (j['confidence'] as num).toDouble(),
+      );
+}
+
 /// Serializable book metadata record exchanged across devices in delta bundles.
 class SyncBookDto {
   const SyncBookDto({
@@ -21,6 +73,7 @@ class SyncBookDto {
     required this.addedAt,
     required this.updatedAt,
     this.deletedAt,
+    this.shelves,
   });
 
   final String id;
@@ -42,6 +95,9 @@ class SyncBookDto {
   final int updatedAt;
   final int? deletedAt;
 
+  /// The book's shelves; `null` in bundles from versions without shelf sync.
+  final List<SyncShelfLinkDto>? shelves;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'title': title,
@@ -61,6 +117,8 @@ class SyncBookDto {
         'added_at': addedAt,
         'updated_at': updatedAt,
         'deleted_at': deletedAt,
+        if (shelves != null)
+          'shelves': [for (final link in shelves!) link.toJson()],
       };
 
   factory SyncBookDto.fromJson(Map<String, dynamic> j) => SyncBookDto(
@@ -82,6 +140,9 @@ class SyncBookDto {
         addedAt: (j['added_at'] as num).toInt(),
         updatedAt: (j['updated_at'] as num).toInt(),
         deletedAt: (j['deleted_at'] as num?)?.toInt(),
+        shelves: (j['shelves'] as List?)
+            ?.map((e) => SyncShelfLinkDto.fromJson(e as Map<String, dynamic>))
+            .toList(growable: false),
       );
 }
 
@@ -318,6 +379,7 @@ class SyncDeltaBundle {
     this.annotations = const [],
     this.stickyNotes = const [],
     this.bookmarks = const [],
+    this.shelves = const [],
   });
 
   final String deviceId;
@@ -327,13 +389,15 @@ class SyncDeltaBundle {
   final List<SyncAnnotationDto> annotations;
   final List<SyncStickyNoteDto> stickyNotes;
   final List<SyncBookmarkDto> bookmarks;
+  final List<SyncShelfDto> shelves;
 
   bool get isEmpty =>
       books.isEmpty &&
       progresses.isEmpty &&
       annotations.isEmpty &&
       stickyNotes.isEmpty &&
-      bookmarks.isEmpty;
+      bookmarks.isEmpty &&
+      shelves.isEmpty;
 
   String toJsonString() => jsonEncode({
         'v': 2,
@@ -344,6 +408,7 @@ class SyncDeltaBundle {
         'annotations': annotations.map((a) => a.toJson()).toList(),
         'sticky_notes': stickyNotes.map((n) => n.toJson()).toList(),
         'bookmarks': bookmarks.map((b) => b.toJson()).toList(),
+        'shelves': shelves.map((s) => s.toJson()).toList(),
       });
 
   static SyncDeltaBundle fromJsonString(String raw) {
@@ -366,6 +431,9 @@ class SyncDeltaBundle {
       bookmarks: ((m['bookmarks'] as List?) ?? const [])
           .map((e) => SyncBookmarkDto.fromJson(e as Map<String, dynamic>))
           .toList(growable: false),
+      shelves: ((m['shelves'] as List?) ?? const [])
+          .map((e) => SyncShelfDto.fromJson(e as Map<String, dynamic>))
+          .toList(growable: false),
     );
   }
 }
@@ -378,6 +446,7 @@ class SyncMergeReport {
     this.annotationsMerged = 0,
     this.stickyNotesMerged = 0,
     this.bookmarksMerged = 0,
+    this.shelvesMerged = 0,
   });
 
   final int booksMerged;
@@ -385,11 +454,13 @@ class SyncMergeReport {
   final int annotationsMerged;
   final int stickyNotesMerged;
   final int bookmarksMerged;
+  final int shelvesMerged;
 
   int get totalMerged =>
       booksMerged +
       progressesMerged +
       annotationsMerged +
       stickyNotesMerged +
-      bookmarksMerged;
+      bookmarksMerged +
+      shelvesMerged;
 }

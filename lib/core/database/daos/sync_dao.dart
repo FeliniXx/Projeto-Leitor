@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../../features/sync/domain/sync_delta_bundle.dart';
 import '../app_database.dart';
 import '../tables/tables.dart';
+import 'books_dao.dart';
 
 part 'sync_dao.g.dart';
 
@@ -84,6 +85,7 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
     final annotationIds = <String>{};
     final stickyNoteIds = <String>{};
     final bookmarkIds = <String>{};
+    final shelfIds = <String>{};
 
     for (final entry in entries) {
       switch (entry.entityType) {
@@ -97,6 +99,8 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
           stickyNoteIds.add(entry.entityId);
         case 'bookmark':
           bookmarkIds.add(entry.entityId);
+        case 'shelf':
+          shelfIds.add(entry.entityId);
       }
     }
 
@@ -119,6 +123,19 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
     final bookmarkRows = bookmarkIds.isEmpty
         ? const <Bookmark>[]
         : await (select(bookmarks)..where((t) => t.id.isIn(bookmarkIds)))
+            .get();
+
+    final shelfLinks = bookIds.isEmpty
+        ? const <BookShelf>[]
+        : await (select(attachedDatabase.bookShelves)
+              ..where((t) => t.bookId.isIn(bookIds)))
+            .get();
+    // Shelves a book sits on travel with it, so the receiver can place it.
+    shelfIds.addAll(shelfLinks.map((link) => link.shelfId));
+    final shelfRows = shelfIds.isEmpty
+        ? const <Shelf>[]
+        : await (select(attachedDatabase.shelves)
+              ..where((t) => t.id.isIn(shelfIds)))
             .get();
 
     return SyncDeltaBundle(
@@ -145,6 +162,14 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
               addedAt: b.addedAt,
               updatedAt: b.updatedAt,
               deletedAt: b.deletedAt,
+              shelves: [
+                for (final link in shelfLinks)
+                  if (link.bookId == b.id)
+                    SyncShelfLinkDto(
+                      shelfId: link.shelfId,
+                      confidence: link.confidence,
+                    ),
+              ],
             ),
           )
           .toList(growable: false),
@@ -215,7 +240,59 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
             ),
           )
           .toList(growable: false),
+      shelves: [
+        for (final s in shelfRows)
+          SyncShelfDto(
+            id: s.id,
+            name: s.name,
+            isAiGenerated: s.isAiGenerated,
+            sortOrder: s.sortOrder,
+            updatedAt: s.updatedAt,
+          ),
+      ],
     );
+  }
+
+  /// Places a synced book on its remote shelves. A shelf the user picked wins
+  /// over automatic categorization; otherwise the newer side wins.
+  Future<void> _mergeShelfLinks(SyncBookDto remote, Book? localBefore) async {
+    final remoteLinks = remote.shelves;
+    if (remoteLinks == null) return;
+    final linksTable = attachedDatabase.bookShelves;
+    final local = await (select(books)..where((t) => t.id.equals(remote.id)))
+        .getSingleOrNull();
+    if (local == null) return;
+
+    final current = await (select(linksTable)
+          ..where((t) => t.bookId.equals(remote.id)))
+        .get();
+    bool isManual(double c) => c >= BooksDao.manualShelfConfidence;
+    final remoteManual = remoteLinks.any((l) => isManual(l.confidence));
+    final localManual = current.any((l) => isManual(l.confidence));
+    final remoteIsNewer =
+        localBefore == null || remote.updatedAt > localBefore.updatedAt;
+    final takeRemote = remoteManual == localManual ? remoteIsNewer : remoteManual;
+    if (!takeRemote || remoteLinks.isEmpty) return;
+
+    final known = {
+      for (final s in await select(attachedDatabase.shelves).get()) s.id,
+    };
+    final usable = remoteLinks.where((l) => known.contains(l.shelfId));
+    if (usable.isEmpty) return;
+
+    await (delete(linksTable)..where((t) => t.bookId.equals(remote.id))).go();
+    for (final link in usable) {
+      await into(linksTable).insert(
+        BookShelvesCompanion.insert(
+          bookId: remote.id,
+          shelfId: link.shelfId,
+          confidence: Value(link.confidence),
+        ),
+        mode: InsertMode.insertOrReplace,
+      );
+    }
+    await attachedDatabase.booksDao
+        .dropShelvesIfEmpty(current.map((l) => l.shelfId));
   }
 
   /// Merges a remote [SyncDeltaBundle] using lossless offline-first conflict rules:
@@ -230,8 +307,39 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
     var annotationsMerged = 0;
     var stickyNotesMerged = 0;
     var bookmarksMerged = 0;
+    var shelvesMerged = 0;
+    final shelvesTable = attachedDatabase.shelves;
 
     await transaction(() async {
+      // 0. Shelves (LWW on name), before books are placed on them.
+      for (final remote in bundle.shelves) {
+        final local = await (select(shelvesTable)
+              ..where((t) => t.id.equals(remote.id)))
+            .getSingleOrNull();
+        if (local == null) {
+          await into(shelvesTable).insert(
+            ShelvesCompanion.insert(
+              id: remote.id,
+              name: remote.name,
+              isAiGenerated: Value(remote.isAiGenerated),
+              sortOrder: Value(remote.sortOrder),
+              updatedAt: remote.updatedAt,
+            ),
+          );
+          shelvesMerged++;
+        } else if (remote.updatedAt > local.updatedAt) {
+          await (update(shelvesTable)..where((t) => t.id.equals(remote.id)))
+              .write(
+            ShelvesCompanion(
+              name: Value(remote.name),
+              sortOrder: Value(remote.sortOrder),
+              updatedAt: Value(remote.updatedAt),
+            ),
+          );
+          shelvesMerged++;
+        }
+      }
+
       // 1. Books (LWW + active fileHash deduplication)
       for (final remote in bundle.books) {
         final localById = await (select(books)
@@ -298,6 +406,7 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
           );
           booksMerged++;
         }
+        await _mergeShelfLinks(remote, localById);
       }
 
       // 2. Reading progress (max furthestPage & totalReadingSeconds + newest lastReadAt currentPage + TTS sync)
@@ -528,6 +637,7 @@ class SyncDao extends DatabaseAccessor<AppDatabase> with _$SyncDaoMixin {
       annotationsMerged: annotationsMerged,
       stickyNotesMerged: stickyNotesMerged,
       bookmarksMerged: bookmarksMerged,
+      shelvesMerged: shelvesMerged,
     );
   }
 }

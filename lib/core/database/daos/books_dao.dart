@@ -505,12 +505,19 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
   }
 
   Future<void> renameShelf(String shelfId, String name) {
-    return (update(shelves)..where((t) => t.id.equals(shelfId))).write(
-      ShelvesCompanion(
-        name: Value(name.trim()),
-        updatedAt: Value(DateTime.now().millisecondsSinceEpoch),
-      ),
-    );
+    final now = DateTime.now().millisecondsSinceEpoch;
+    return transaction(() async {
+      await (update(shelves)..where((t) => t.id.equals(shelfId))).write(
+        ShelvesCompanion(name: Value(name.trim()), updatedAt: Value(now)),
+      );
+      await _enqueueSync(
+        entityType: 'shelf',
+        entityId: shelfId,
+        operation: 'upsert',
+        payload: {'id': shelfId, 'name': name.trim(), 'updated_at': now},
+        nowMs: now,
+      );
+    });
   }
 
   /// Creates a shelf named [name] holding [bookId].
@@ -545,21 +552,37 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
         ),
       );
 
-      for (final link in previous) {
-        if (link.shelfId == shelfId || link.shelfId == _inboxShelfId) continue;
-        final remaining = await (select(bookShelves).join([
-          innerJoin(books, books.id.equalsExp(bookShelves.bookId)),
-        ])
-              ..where(
-                bookShelves.shelfId.equals(link.shelfId) &
-                    books.deletedAt.isNull(),
-              ))
-            .get();
-        if (remaining.isEmpty) {
-          await (delete(shelves)..where((t) => t.id.equals(link.shelfId))).go();
-        }
-      }
+      await dropShelvesIfEmpty(previous.map((link) => link.shelfId));
+
+      // The shelf travels with the book, so the move reaches other devices.
+      final now = DateTime.now().millisecondsSinceEpoch;
+      await (update(books)..where((t) => t.id.equals(bookId)))
+          .write(BooksCompanion(updatedAt: Value(now)));
+      await _enqueueSync(
+        entityType: 'book',
+        entityId: bookId,
+        operation: 'upsert',
+        payload: {'id': bookId, 'shelf_id': shelfId, 'updated_at': now},
+        nowMs: now,
+      );
     });
+  }
+
+  /// Deletes those of [shelfIds] that hold no active book, except the inbox.
+  Future<void> dropShelvesIfEmpty(Iterable<String> shelfIds) async {
+    for (final shelfId in shelfIds.toSet()) {
+      if (shelfId == _inboxShelfId) continue;
+      final remaining = await (select(bookShelves).join([
+        innerJoin(books, books.id.equalsExp(bookShelves.bookId)),
+      ])
+            ..where(
+              bookShelves.shelfId.equals(shelfId) & books.deletedAt.isNull(),
+            ))
+          .get();
+      if (remaining.isEmpty) {
+        await (delete(shelves)..where((t) => t.id.equals(shelfId))).go();
+      }
+    }
   }
 
   /// Updates series, quick lists, or preferred TTS language and queues a
