@@ -10,6 +10,7 @@ import '../../../core/database/daos/books_dao.dart';
 import '../../curator_search/presentation/curator_customization_screen.dart';
 import '../../curator_search/presentation/curator_search_screen.dart';
 import '../../focus_mode/presentation/focus_session_sheet.dart';
+import '../../library_import/domain/import_batch_summary.dart';
 import '../../reader/presentation/book_reader_screen.dart';
 import '../../reader/presentation/split_book_reader_screen.dart';
 import '../../sync/presentation/cloud_sync_screen.dart';
@@ -30,37 +31,52 @@ class _BookshelfScreenState extends ConsumerState<BookshelfScreen> {
   Future<void> _pickAndImportPdf() async {
     if (_isImporting) return;
     setState(() => _isImporting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final summary = ImportBatchSummary();
 
     try {
-      final picked = await FilePicker.pickFile(
+      final picked = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: const ['pdf'],
       );
-      final path = picked?.path;
-      if (path == null) return;
+      final paths = [
+        for (final file in picked)
+          if (file.path != null) file.path!,
+      ];
+      final service = ref.read(importBookServiceProvider);
 
-      final outcome =
-          await ref.read(importBookServiceProvider).importLocalPdf(File(path));
-
-      if (!mounted) return;
-      final String message;
-      if (outcome.wasReconnected) {
-        message =
-            'PDF reconectado! Progresso, marcadores e anotações restaurados.';
-      } else if (outcome.wasDuplicate) {
-        message = 'Este livro já está na sua estante.';
-      } else {
-        message = 'Livro importado para a estante offline.';
+      for (final (index, path) in paths.indexed) {
+        if (paths.length > 1) {
+          messenger
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text('Importando ${index + 1} de ${paths.length}…'),
+                duration: const Duration(minutes: 5),
+              ),
+            );
+        }
+        try {
+          final outcome = await service.importLocalPdf(File(path));
+          summary.record(
+            wasDuplicate: outcome.wasDuplicate,
+            wasReconnected: outcome.wasReconnected,
+          );
+        } catch (_) {
+          summary.failed++;
+        }
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
     } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Erro ao importar PDF: $error')),
+      messenger.showSnackBar(
+        SnackBar(content: Text('Erro ao abrir os arquivos: $error')),
       );
     } finally {
+      final message = summary.message;
+      if (message != null) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(message)));
+      }
       if (mounted) {
         setState(() => _isImporting = false);
       }
