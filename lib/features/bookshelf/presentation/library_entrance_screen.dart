@@ -12,8 +12,9 @@ import '../../curator_search/presentation/widgets/curator_avatar_widget.dart';
 /// Classical architectural doorway entrance rendered over the live Home view
 /// so Drift data hydrates in parallel with zero cold-start blocking.
 ///
-/// Plays the reception video (`assets/flow/videos/library_entrance_reception.mp4`,
-/// double doors swinging outward while the curator greets the reader) and cuts
+/// Plays the chosen character's reception video
+/// ([CuratorCharacter.entranceVideoAsset], double doors swinging outward while
+/// the character greets the reader) and cuts
 /// cleanly via fade-out/fade-in to the reading desk. When video playback is
 /// unavailable (e.g., headless VM tests), falls back to the 3D outward-swinging
 /// doorway animation. Tapping anywhere skips immediately.
@@ -24,14 +25,18 @@ class LibraryEntranceOverlay extends StatefulWidget {
     this.avatarConfig = const CuratorAvatarConfig(),
     this.duration = const Duration(milliseconds: 1200),
     this.enableVideo = true,
-    this.videoAssetPath = 'assets/flow/videos/library_entrance_reception.mp4',
+    this.videoAssetPath,
   });
 
   final VoidCallback onCompleted;
   final CuratorAvatarConfig avatarConfig;
   final Duration duration;
   final bool enableVideo;
-  final String videoAssetPath;
+  /// Overrides the video of [avatarConfig]'s character.
+  final String? videoAssetPath;
+
+  String get resolvedVideoAsset =>
+      videoAssetPath ?? avatarConfig.character.entranceVideoAsset;
 
   @override
   State<LibraryEntranceOverlay> createState() => _LibraryEntranceOverlayState();
@@ -102,7 +107,7 @@ class _LibraryEntranceOverlayState extends State<LibraryEntranceOverlay>
 
     VideoPlayerController? controller;
     try {
-      controller = VideoPlayerController.asset(widget.videoAssetPath);
+      controller = VideoPlayerController.asset(widget.resolvedVideoAsset);
       _videoController = controller;
       _videoInitInFlight = true;
       _cancelPendingVideo = false;
@@ -282,6 +287,10 @@ class _LibraryEntranceOverlayState extends State<LibraryEntranceOverlay>
                   SizedBox.expand(
                     child: FittedBox(
                       fit: BoxFit.cover,
+                      alignment: Alignment(
+                        widget.avatarConfig.character.entranceFocusX,
+                        0,
+                      ),
                       clipBehavior: Clip.hardEdge,
                       child: SizedBox(
                         width: aspectWidth,

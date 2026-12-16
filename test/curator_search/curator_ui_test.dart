@@ -142,8 +142,20 @@ void main() {
     );
     await tester.pump();
 
+    expect(find.text('Personagem da abertura'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('character-librarian')));
     await tester.enterText(find.byType(TextField), 'Sr. Clipe');
+    await tester.scrollUntilVisible(
+      find.text('Clipe'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Clipe'));
+    await tester.scrollUntilVisible(
+      find.text('Monóculo'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('Monóculo'));
     for (var i = 0; i < 6 && find.text('Socrático').evaluate().isEmpty; i++) {
       await tester.drag(find.byType(ListView), const Offset(0, -250));
@@ -165,6 +177,7 @@ void main() {
     final cfg = CuratorAvatarConfig.fromJsonString(saved!.avatarConfigJson);
     expect(cfg.body, CuratorBodyStyle.clip);
     expect(cfg.glasses, CuratorGlassesStyle.monocle);
+    expect(cfg.character, CuratorCharacter.librarian);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 10));

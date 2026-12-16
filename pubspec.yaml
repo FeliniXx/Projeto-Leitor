@@ -34,3 +34,4 @@ flutter:
   assets:
     - assets/flow/scenes/
     - assets/flow/videos/
+    - assets/flow/characters/

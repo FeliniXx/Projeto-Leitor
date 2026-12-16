@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/di/core_providers.dart';
 import '../../../app/theme/reading_themes.dart';
 import '../../ai_indexing/domain/llm_client.dart';
+import '../../bookshelf/presentation/library_entrance_screen.dart';
 import '../domain/curator_avatar_config.dart';
 import 'widgets/curator_avatar_widget.dart';
 
@@ -47,6 +50,21 @@ class _CuratorCustomizationScreenState
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _previewEntrance() {
+    final config = _config;
+    unawaited(
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (routeContext) => LibraryEntranceScreen(
+            avatarConfig: config,
+            onFinished: () => Navigator.of(routeContext).pop(),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -115,6 +133,13 @@ class _CuratorCustomizationScreenState
                 ],
               ),
             ),
+          ),
+          const SizedBox(height: 16),
+          _CharacterPicker(
+            selected: _config.character,
+            onSelect: (c) =>
+                setState(() => _config = _config.copyWith(character: c)),
+            onPreview: _previewEntrance,
           ),
           const SizedBox(height: 16),
           TextField(
@@ -250,6 +275,102 @@ class _ChipSection<T> extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Entrance characters as portraits; the selected one opens the library.
+class _CharacterPicker extends StatelessWidget {
+  const _CharacterPicker({
+    required this.selected,
+    required this.onSelect,
+    required this.onPreview,
+  });
+
+  final CuratorCharacter selected;
+  final ValueChanged<CuratorCharacter> onSelect;
+  final VoidCallback onPreview;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Personagem da abertura',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            TextButton.icon(
+              key: const Key('character-preview'),
+              onPressed: onPreview,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Ver abertura'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final character in CuratorCharacter.values)
+              Semantics(
+                button: true,
+                selected: character == selected,
+                label: character.label,
+                child: GestureDetector(
+                  key: Key('character-${character.storageValue}'),
+                  onTap: () => onSelect(character),
+                  child: SizedBox(
+                    width: 76,
+                    child: Column(
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 150),
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              width: 2,
+                              color: character == selected
+                                  ? scheme.primary
+                                  : Colors.transparent,
+                            ),
+                          ),
+                          child: ClipOval(
+                            child: Image.asset(
+                              character.portraitAsset,
+                              width: 64,
+                              height: 64,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stack) => const SizedBox(
+                                width: 64,
+                                height: 64,
+                                child: Icon(Icons.person_outline),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          character.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }
