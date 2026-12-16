@@ -12,7 +12,6 @@ import 'package:projeto_leitor/core/database/daos/books_dao.dart';
 import 'package:projeto_leitor/core/storage/file_vault.dart';
 import 'package:projeto_leitor/features/bookshelf/presentation/library_entrance_screen.dart';
 import 'package:projeto_leitor/features/bookshelf/presentation/library_home_view.dart';
-import 'package:projeto_leitor/features/bookshelf/presentation/widgets/book_block_card.dart';
 import 'package:projeto_leitor/features/bookshelf/presentation/widgets/curator_desk_stage.dart';
 import 'package:projeto_leitor/features/curator_search/application/curator_voice_router.dart';
 import 'package:projeto_leitor/features/curator_search/domain/curator_avatar_config.dart';
@@ -172,7 +171,8 @@ void main() {
         if (await tempDir.exists()) await tempDir.delete(recursive: true);
       });
 
-      final store = FileAppSettingsStore(directoryProvider: () async => tempDir);
+      final store =
+          FileAppSettingsStore(directoryProvider: () async => tempDir);
       const custom = AppSettings(
         enableEntranceAnimation: false,
         enableWakeWord: true,
@@ -208,7 +208,8 @@ void main() {
       expect(inProgress.map((b) => b.book.id).toList(), ['book-reading']);
     });
 
-    test('watchFilteredBooks filters by favorites, toRead, series, tag, author & keyword',
+    test(
+        'watchFilteredBooks filters by favorites, toRead, series, tag, author & keyword',
         () async {
       final favs = await db.booksDao
           .watchFilteredBooks(const BookFilter(onlyFavorites: true))
@@ -224,7 +225,8 @@ void main() {
       expect(toRead.map((e) => e.book.id).toList(), ['book-toread']);
 
       final bySeries = await db.booksDao
-          .watchFilteredBooks(const BookFilter(seriesName: 'Crônica do Matador'))
+          .watchFilteredBooks(
+              const BookFilter(seriesName: 'Crônica do Matador'))
           .first;
       expect(bySeries.map((e) => e.book.id).toList(), ['book-toread']);
 
@@ -241,7 +243,8 @@ void main() {
   });
 
   group('WakeWordEngine & CuratorVoiceRouter', () {
-    test('detects Hey Curador offline with greeting and stops microphone immediately',
+    test(
+        'detects Hey Curador offline with greeting and stops microphone immediately',
         () async {
       final source = _FakeSpeechFrameSource();
       addTearDown(source.dispose);
@@ -277,7 +280,8 @@ void main() {
       expect(detections, hasLength(1));
     });
 
-    test('CuratorVoiceRouter maps spoken commands to BookFilter & semantic fallback',
+    test(
+        'CuratorVoiceRouter maps spoken commands to BookFilter & semantic fallback',
         () {
       const shelves = [
         Shelf(
@@ -442,7 +446,8 @@ void main() {
         ),
       );
       expect(
-        find.text('Escolha um livro na prateleira ao fundo para trazer à mesa!'),
+        find.text(
+            'Escolha um livro na prateleira ao fundo para trazer à mesa!'),
         findsOneWidget,
       );
 
@@ -473,7 +478,8 @@ void main() {
       );
     });
 
-    testWidgets('LibraryHomeView skips entrance completely when disabled in Settings',
+    testWidgets(
+        'LibraryHomeView skips entrance completely when disabled in Settings',
         (tester) async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       final store = InMemoryAppSettingsStore(
@@ -504,7 +510,7 @@ void main() {
         find.byKey(const ValueKey('library-entrance-overlay')),
         findsNothing,
       );
-      expect(find.byKey(const ValueKey('reading-desk-view')), findsOneWidget);
+      expect(find.byKey(const ValueKey('reception-scene')), findsOneWidget);
 
       await _teardownDriftWidget(tester, db);
     });
@@ -572,37 +578,31 @@ void main() {
         findsNothing,
       );
 
-      // Mesa de Leitura shows strictly in_progress book ("Arquitetura Limpa") and NOT "O Temor do Sábio".
-      final deskFinder = find.byKey(const ValueKey('reading-desk-view'));
-      expect(deskFinder, findsOneWidget);
-      expect(
-        find.descendant(of: deskFinder, matching: find.text('Arquitetura Limpa')),
-        findsWidgets,
-      );
-      expect(
-        find.descendant(of: deskFinder, matching: find.text('O Temor do Sábio')),
-        findsNothing,
-      );
-
-      // In_progress book leaves the shelves below and appears strictly on the desk.
-      expect(
-        find.descendant(
-          of: find.byType(BookBlockCard),
-          matching: find.text('Arquitetura Limpa'),
-        ),
-        findsNothing,
-      );
-
-      // 1-tap resume from Mesa de Leitura opens the book.
-      await tester.tap(find.byKey(const ValueKey('desk-book-book-reading')));
+      // The book being read sits on the desk pile, not on the shelves.
+      final deskPile = find.byKey(const ValueKey('scene-desk-pile'));
+      expect(deskPile, findsOneWidget);
+      await tester.ensureVisible(deskPile);
+      await tester.tap(deskPile);
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+      expect(find.text('Lendo agora'), findsOneWidget);
+      expect(find.text('Arquitetura Limpa'), findsWidgets);
+      expect(find.text('O Temor do Sábio'), findsNothing);
+
+      // One tap on its cover resumes it.
+      await tester
+          .tap(find.byKey(const ValueKey('revealing-book-book-reading')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
       expect(openedBook?.book.id, 'book-reading');
+      expect(find.text('Lendo agora'), findsNothing);
 
       // Top-right Filter button filters shelves by Para Ler.
       await tester.tap(find.byKey(const ValueKey('shelf-filter-button')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byKey(const ValueKey('library-filter-sheet')), findsOneWidget);
+      expect(
+          find.byKey(const ValueKey('library-filter-sheet')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('filter-chip-toread')));
       await tester.pump();

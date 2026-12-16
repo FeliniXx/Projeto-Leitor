@@ -7,6 +7,7 @@ import '../../../../app/theme/reading_themes.dart';
 import '../../../../core/database/daos/books_dao.dart';
 import '../../../../core/database/tables/tables.dart';
 import '../../domain/bookshelf_metrics.dart';
+import 'book_cover_art.dart';
 import 'red_ribbon_bookmark.dart';
 import 'wood_shelf_surface.dart';
 
@@ -222,7 +223,8 @@ class _BookBlockCardState extends State<BookBlockCard> {
                 opacity: animation,
                 child: ScaleTransition(
                   alignment: Alignment.bottomCenter,
-                  scale: Tween<double>(begin: 0.96, end: 1.0).animate(animation),
+                  scale:
+                      Tween<double>(begin: 0.96, end: 1.0).animate(animation),
                   child: child,
                 ),
               );
@@ -411,7 +413,8 @@ class _ExpandedCoverShelf extends StatelessWidget {
               item: item,
               coverCacheWidthPx: coverCacheWidthPx,
               onTap: () => onBookTap(item),
-              onActions: onBookActions == null ? null : () => onBookActions!(item),
+              onActions:
+                  onBookActions == null ? null : () => onBookActions!(item),
             ),
         ],
       ),
@@ -666,8 +669,7 @@ class _BookFrontCoverTile extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: item.status == ReadingStatus.completed ? 1.0 : ratio,
                 minHeight: 4,
-                backgroundColor:
-                    AppPalettes.shelfLedge.withValues(alpha: 0.35),
+                backgroundColor: AppPalettes.shelfLedge.withValues(alpha: 0.35),
                 valueColor: AlwaysStoppedAnimation<Color>(
                   item.status == ReadingStatus.completed
                       ? const Color(0xFF3E6B48)
@@ -732,72 +734,14 @@ class _BookFrontCoverTile extends StatelessWidget {
         errorBuilder: (_, __, ___) => SizedBox(
           width: coverWidth,
           height: _coverHeight,
-          child: _FallbackBookCover(item: item),
+          child: BookCoverFallback(item: item),
         ),
       );
     }
     return SizedBox(
       width: coverWidth,
       height: _coverHeight,
-      child: _FallbackBookCover(item: item),
-    );
-  }
-}
-
-class _FallbackBookCover extends StatelessWidget {
-  const _FallbackBookCover({required this.item});
-
-  final BookWithProgress item;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = BookshelfMetrics.parseHexColor(item.book.spineColorHex);
-    final textColor = BookshelfMetrics.contrastingInkFor(color);
-
-    // The favorite/cloud badge sits on the top-left corner of the cover.
-    final hasBadge = item.book.isFavorite || !item.book.isDownloaded;
-
-    return Container(
-      padding: EdgeInsets.fromLTRB(10, hasBadge ? 28 : 10, 10, 10),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.lerp(color, Colors.white, 0.12)!,
-            color,
-            Color.lerp(color, Colors.black, 0.18)!,
-          ],
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Flexible(
-            child: Text(
-              item.book.title,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: textColor,
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-          if (item.book.author != null)
-            Text(
-              item.book.author!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: textColor.withValues(alpha: 0.8),
-                fontSize: 10,
-              ),
-            ),
-        ],
-      ),
+      child: BookCoverFallback(item: item),
     );
   }
 }

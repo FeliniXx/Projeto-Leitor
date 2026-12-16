@@ -282,25 +282,33 @@ void main() {
           ),
         ),
       );
-      await _pumpUntilFound(tester, find.text('Expandir'));
+      final shelfTag = find.byWidgetPredicate(
+        (widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>).value.startsWith('scene-shelf-'),
+      );
+      await _pumpUntilFound(tester, shelfTag);
 
       // Top-bar Split Screen entry exists and invokes callback.
       expect(find.byKey(const ValueKey('split-reader-button')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('split-reader-button')));
       expect(splitWorkspaceTapped, isTrue);
 
-      // Expand book shelf block and open BookActionsSheet via more_vert button.
-      await tester.ensureVisible(find.text('Expandir').first);
-      await tester.tap(find.text('Expandir').first);
+      // Zoom into the shelf and open BookActionsSheet by holding the book.
+      await tester.ensureVisible(shelfTag.first);
+      await tester.tap(shelfTag.first);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 700));
+      final bookOnShelf =
+          find.byKey(const ValueKey('revealing-book-book-act-1'));
+      expect(bookOnShelf, findsOneWidget);
+      Future<void> openBookActions() async {
+        await tester.longPress(bookOnShelf);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+      }
 
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('book-actions-book-act-1')),
-      );
-      await tester.tap(find.byKey(const ValueKey('book-actions-book-act-1')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      await openBookActions();
 
       // Toggle Favorito and Lista Para Ler.
       await tester.tap(find.byKey(const ValueKey('action-toggle-favorite')));
@@ -355,9 +363,7 @@ void main() {
       expect(splitBookRequested?.book.id, 'book-act-1');
 
       // Reopen sheet and trigger Offload.
-      await tester.tap(find.byKey(const ValueKey('book-actions-book-act-1')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      await openBookActions();
       await tester.ensureVisible(
         find.byKey(const ValueKey('action-offload-pdf')),
       );
@@ -370,9 +376,7 @@ void main() {
       expect(offloadRequested?.book.id, 'book-act-1');
 
       // Reopen sheet and soft-delete the book.
-      await tester.tap(find.byKey(const ValueKey('book-actions-book-act-1')));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      await openBookActions();
       await tester.ensureVisible(
         find.byKey(const ValueKey('action-delete-book')),
       );
