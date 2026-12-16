@@ -44,7 +44,7 @@ enum PageTurnMode {
   String get description {
     return switch (this) {
       PageTurnMode.curl =>
-        'Efeito realista de folha curvada ao arrastar ou tocar nas laterais.',
+        'A folha dobra pelo canto e vira como num livro, ao arrastar ou tocar nas laterais.',
       PageTurnMode.slideHorizontal =>
         'Deslize lateral suave em modo retrato ou página dupla em paisagem.',
       PageTurnMode.slideVertical =>

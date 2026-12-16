@@ -147,7 +147,7 @@ void main() {
         curlController.animateTurnBy(1);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 160));
-        expect(find.byType(ClipPath), findsOneWidget);
+        expect(find.byKey(const ValueKey('page-fold-flap')), findsOneWidget);
         await tester.pumpAndSettle();
         expect(reportedSpread, equals(1));
 
