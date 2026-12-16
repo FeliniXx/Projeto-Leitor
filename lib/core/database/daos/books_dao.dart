@@ -204,6 +204,21 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
         );
   }
 
+  /// What [bookId] is about: the names of its shelves, then its tags.
+  Future<List<String>> subjectsOfBook(String bookId) async {
+    final shelfRows = await (select(shelves).join([
+      innerJoin(bookShelves, bookShelves.shelfId.equalsExp(shelves.id)),
+    ])
+          ..where(bookShelves.bookId.equals(bookId)))
+        .get();
+    final tagRows =
+        await (select(bookTags)..where((t) => t.bookId.equals(bookId))).get();
+    return {
+      for (final row in shelfRows) row.readTable(shelves).name,
+      for (final tag in tagRows) tag.tag,
+    }.where((s) => s.trim().isNotEmpty).toList();
+  }
+
   Stream<List<String>> watchDistinctTags() {
     final activeBookIds = selectOnly(books)
       ..addColumns([books.id])
@@ -676,8 +691,7 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
           ),
         );
       } else {
-        await (update(readingProgresses)
-              ..where((t) => t.bookId.equals(bookId)))
+        await (update(readingProgresses)..where((t) => t.bookId.equals(bookId)))
             .write(
           ReadingProgressesCompanion(
             lastTtsPage: Value(clampedPage),
@@ -742,8 +756,9 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
       if (existing == null) return;
 
       final cleanTitle = title?.trim();
-      final nextTitle =
-          (cleanTitle != null && cleanTitle.isNotEmpty) ? cleanTitle : existing.title;
+      final nextTitle = (cleanTitle != null && cleanTitle.isNotEmpty)
+          ? cleanTitle
+          : existing.title;
       final cleanAuthor = author?.trim();
       final nextAuthor = clearAuthor
           ? null
@@ -814,7 +829,8 @@ class BooksDao extends DatabaseAccessor<AppDatabase> with _$BooksDaoMixin {
                 t.deletedAt.isNull() &
                 t.isDownloaded.equals(true) &
                 t.localPdfPath.isNotNull() &
-                (t.cloudFileId.isNull() | t.cloudProvider.equals(providerId).not()),
+                (t.cloudFileId.isNull() |
+                    t.cloudProvider.equals(providerId).not()),
           )
           ..orderBy([(t) => OrderingTerm.asc(t.addedAt)]))
         .get();

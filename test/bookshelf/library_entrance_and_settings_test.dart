@@ -12,9 +12,7 @@ import 'package:projeto_leitor/core/database/daos/books_dao.dart';
 import 'package:projeto_leitor/core/storage/file_vault.dart';
 import 'package:projeto_leitor/features/bookshelf/presentation/library_entrance_screen.dart';
 import 'package:projeto_leitor/features/bookshelf/presentation/library_home_view.dart';
-import 'package:projeto_leitor/features/bookshelf/presentation/widgets/curator_desk_stage.dart';
 import 'package:projeto_leitor/features/curator_search/application/curator_voice_router.dart';
-import 'package:projeto_leitor/features/curator_search/domain/curator_avatar_config.dart';
 import 'package:projeto_leitor/features/curator_search/domain/wake_word_engine.dart';
 import 'package:projeto_leitor/features/reader/domain/page_turn_mode.dart';
 import 'package:projeto_leitor/features/settings/domain/app_settings.dart';
@@ -376,109 +374,6 @@ void main() {
     });
 
     testWidgets(
-        'CuratorDeskStage shows import, shelf-selection, and resume prompts based on collection and active readings',
-        (tester) async {
-      BookWithProgress makeItem({
-        required String id,
-        required String title,
-        required String status,
-      }) {
-        final now = DateTime.now().millisecondsSinceEpoch;
-        return BookWithProgress(
-          book: Book(
-            id: id,
-            title: title,
-            fileHash: 'hash-$id',
-            pageCount: 120,
-            readingStatus: status,
-            indexingStatus: 'completed',
-            isFavorite: false,
-            isToRead: false,
-            isDownloaded: true,
-            spineColorHex: '#7C3238',
-            addedAt: now,
-            updatedAt: now,
-          ),
-          progress: null,
-        );
-      }
-
-      // 1. Empty collection + no started books -> suggest importing a PDF.
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: CuratorDeskStage(
-              collectionBooks: const [],
-              inProgressBooks: const [],
-              avatarConfig: const CuratorAvatarConfig(),
-              wakeWordEnabled: false,
-              wakeWordState: WakeWordState.stopped,
-              triggerPresentation: true,
-              onActivateCurator: () {},
-            ),
-          ),
-        ),
-      );
-      expect(
-        find.text('Importe um PDF para a prateleira e comece sua leitura!'),
-        findsOneWidget,
-      );
-
-      // 2. Imported books exist, none started -> prompt choosing from background shelves.
-      final imported = makeItem(
-        id: 'b-shelf',
-        title: 'O Temor do Sábio',
-        status: 'unread',
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: CuratorDeskStage(
-              collectionBooks: [imported],
-              inProgressBooks: const [],
-              avatarConfig: const CuratorAvatarConfig(),
-              wakeWordEnabled: false,
-              wakeWordState: WakeWordState.stopped,
-              triggerPresentation: true,
-              onActivateCurator: () {},
-            ),
-          ),
-        ),
-      );
-      expect(
-        find.text(
-            'Escolha um livro na prateleira ao fundo para trazer à mesa!'),
-        findsOneWidget,
-      );
-
-      // 3. Active started reading -> prompt resuming that book on the desk.
-      final started = makeItem(
-        id: 'b-reading',
-        title: 'A Divina Comédia',
-        status: 'in_progress',
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: CuratorDeskStage(
-              collectionBooks: [imported, started],
-              inProgressBooks: [started],
-              avatarConfig: const CuratorAvatarConfig(),
-              wakeWordEnabled: false,
-              wakeWordState: WakeWordState.stopped,
-              triggerPresentation: true,
-              onActivateCurator: () {},
-            ),
-          ),
-        ),
-      );
-      expect(
-        find.text('Retome "A Divina Comédia" aqui na mesa!'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets(
         'LibraryHomeView skips entrance completely when disabled in Settings',
         (tester) async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -584,18 +479,18 @@ void main() {
       await tester.ensureVisible(deskPile);
       await tester.tap(deskPile);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 700));
-      expect(find.text('Lendo agora'), findsOneWidget);
-      expect(find.text('Arquitetura Limpa'), findsWidgets);
-      expect(find.text('O Temor do Sábio'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 1600));
+      // It comes off the pile onto the desk, cover up; the others stay on
+      // their shelves.
+      final onDesk = find.byKey(const ValueKey('desk-book-book-reading'));
+      expect(onDesk, findsOneWidget);
+      expect(find.byKey(const ValueKey('desk-book-book-toread')), findsNothing);
 
       // One tap on its cover resumes it.
-      await tester
-          .tap(find.byKey(const ValueKey('revealing-book-book-reading')));
+      await tester.tap(onDesk);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
       expect(openedBook?.book.id, 'book-reading');
-      expect(find.text('Lendo agora'), findsNothing);
+      expect(onDesk, findsNothing);
 
       // Top-right Filter button filters shelves by Para Ler.
       await tester.tap(find.byKey(const ValueKey('shelf-filter-button')));

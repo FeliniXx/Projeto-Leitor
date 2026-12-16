@@ -145,22 +145,15 @@ void main() {
     expect(find.text('Personagem da abertura'), findsOneWidget);
     await tester.tap(find.byKey(const Key('character-librarian')));
     await tester.enterText(find.byType(TextField), 'Sr. Clipe');
-    await tester.scrollUntilVisible(
-      find.text('Clipe'),
-      150,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Clipe'));
-    await tester.scrollUntilVisible(
-      find.text('Monóculo'),
-      150,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.tap(find.text('Monóculo'));
+    // The drawn avatar is gone: only characters, name and tone remain.
+    expect(find.text('Óculos'), findsNothing);
+    expect(find.text('Cor de destaque'), findsNothing);
     for (var i = 0; i < 6 && find.text('Socrático').evaluate().isEmpty; i++) {
       await tester.drag(find.byType(ListView), const Offset(0, -250));
       await tester.pump();
     }
+    await tester.ensureVisible(find.text('Socrático'));
+    await tester.pump();
     await tester.tap(find.text('Socrático'));
     await tester.pump();
 
@@ -175,8 +168,6 @@ void main() {
     expect(saved?.name, 'Sr. Clipe');
     expect(saved?.voiceTone, 'socratic');
     final cfg = CuratorAvatarConfig.fromJsonString(saved!.avatarConfigJson);
-    expect(cfg.body, CuratorBodyStyle.clip);
-    expect(cfg.glasses, CuratorGlassesStyle.monocle);
     expect(cfg.character, CuratorCharacter.librarian);
 
     await tester.pumpWidget(const SizedBox.shrink());

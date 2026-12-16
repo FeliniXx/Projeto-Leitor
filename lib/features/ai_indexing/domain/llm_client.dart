@@ -77,6 +77,28 @@ class CuratorSnippetContext {
   final String? chapterTitle;
 }
 
+/// The book open in the reader when the curator is asked something.
+class CuratorBookContext {
+  const CuratorBookContext({
+    required this.title,
+    required this.pageNumber,
+    this.author,
+    this.subjects = const [],
+    this.pageText,
+  });
+
+  final String title;
+  final String? author;
+
+  /// What the book is about (its shelves, tags): the field the curator
+  /// teaches from.
+  final List<String> subjects;
+  final int pageNumber;
+
+  /// Text of the page being read, when it could be extracted.
+  final String? pageText;
+}
+
 class CuratorPromptRequest {
   const CuratorPromptRequest({
     required this.query,
@@ -84,6 +106,8 @@ class CuratorPromptRequest {
     required this.voiceTone,
     required this.snippets,
     this.totalIndexedBooks = 0,
+    this.book,
+    this.allowWeb = false,
   });
 
   final String query;
@@ -91,6 +115,21 @@ class CuratorPromptRequest {
   final CuratorVoiceTone voiceTone;
   final List<CuratorSnippetContext> snippets;
   final int totalIndexedBooks;
+
+  /// Set while reading: the curator answers as a teacher of the book's
+  /// subject instead of searching the library.
+  final CuratorBookContext? book;
+
+  /// Lets the curator consult the internet for references.
+  final bool allowWeb;
+}
+
+/// An outside reference the curator drew on.
+class CuratorSource {
+  const CuratorSource({required this.title, required this.url});
+
+  final String title;
+  final String url;
 }
 
 class CuratorReply {
@@ -98,11 +137,17 @@ class CuratorReply {
     required this.message,
     required this.suggestedFollowUps,
     required this.appliedTone,
+    this.sources = const [],
+    this.offline = false,
   });
 
   final String message;
   final List<String> suggestedFollowUps;
   final CuratorVoiceTone appliedTone;
+  final List<CuratorSource> sources;
+
+  /// True when this came from the offline fallback, not the AI model.
+  final bool offline;
 }
 
 /// Privacy guard ensuring Curator prompts NEVER leak sensitive local paths,
@@ -155,9 +200,57 @@ Instrução: Responda em português de forma útil, citando livro e página quan
   }
 }
 
+/// How the curator behaves while the reader is reading a book: a teacher of
+/// that book's field, not a dictionary.
+class CuratorTeacherPrompt {
+  const CuratorTeacherPrompt._();
+
+  static String systemInstruction(CuratorPromptRequest request) {
+    final book = request.book!;
+    final name = CuratorPromptSanitizer.sanitizeText(
+      request.curatorName,
+      maxChars: 40,
+    );
+    final subjects = book.subjects
+        .map((s) => CuratorPromptSanitizer.sanitizeText(s, maxChars: 40))
+        .where((s) => s.isNotEmpty)
+        .join(', ');
+    return '''
+Você é $name, curador de uma biblioteca pessoal, e age como um professor que já leu muitos livros sobre o assunto deste livro e de áreas vizinhas. O leitor está lendo "${CuratorPromptSanitizer.sanitizeText(book.title, maxChars: 120)}"${book.author != null ? ' de ${CuratorPromptSanitizer.sanitizeText(book.author!, maxChars: 80)}' : ''}${subjects.isEmpty ? '' : ' (assuntos: $subjects)'} e fez uma pergunta em voz alta durante a leitura.
+
+Como responder:
+- Seja um facilitador que explica a matéria, não um dicionário. Ensine o conceito, mostre por que ele importa e como se liga ao que o leitor está lendo nesta página.
+- Antes de tudo, identifique a área do livro (psicologia, direito, filosofia, medicina, computação, literatura, história ou outra) e responda com o rigor técnico dela, usando os termos como essa área e a linha teórica do livro os definem. Por exemplo, num livro de logoterapia, explique os termos como a logoterapia os entende.
+- Quando ajudar, compare com outras abordagens, escolas ou correntes da mesma área (por exemplo, outras abordagens terapêuticas, outras doutrinas jurídicas, outros filósofos), deixando claro onde concordam e onde divergem.
+- Use o trecho da página como ponto de partida e cite a página quando falar dele. Traga referências externas confiáveis (autores, obras, artigos) quando acrescentarem algo; não invente referências.
+- A resposta será lida em voz alta: escreva em português, em prosa corrida, sem markdown, sem listas longas e sem símbolos. Comece pela resposta direta e aprofunde em seguida, em até três parágrafos curtos.
+- Tom de voz: ${request.voiceTone.description}
+''';
+  }
+
+  static String userTurn(CuratorPromptRequest request) {
+    final book = request.book!;
+    final page = book.pageText == null
+        ? ''
+        : CuratorPromptSanitizer.sanitizeText(book.pageText!, maxChars: 2400);
+    final related = request.snippets
+        .take(4)
+        .map(
+          (s) => '- p.${s.pageNumber}: '
+              '${CuratorPromptSanitizer.sanitizeText(s.snippet, maxChars: 280)}',
+        )
+        .join('\n');
+    return '''
+Pergunta do leitor: "${CuratorPromptSanitizer.sanitizeText(request.query, maxChars: 600)}"
+Página que está sendo lida: ${book.pageNumber}
+${page.isEmpty ? '' : 'Texto da página:\n$page\n'}${related.isEmpty ? '' : 'Outros trechos do livro ligados à pergunta:\n$related\n'}''';
+  }
+}
+
 /// Abstract LLM contract allowing offline rule/RAG, Gemini, or OpenAI implementations.
 abstract class LlmClient {
-  Future<BookCategorizationResult> categorizeBook(BookCategorizationInput input);
+  Future<BookCategorizationResult> categorizeBook(
+      BookCategorizationInput input);
 
   Future<CuratorReply> askCurator(CuratorPromptRequest request);
 }
@@ -167,7 +260,8 @@ abstract class LlmClient {
 class OfflineCuratorLlmClient implements LlmClient {
   const OfflineCuratorLlmClient();
 
-  static const Map<String, ({String shelfId, String shelfName, Set<String> keywords})>
+  static const Map<String,
+          ({String shelfId, String shelfName, Set<String> keywords})>
       _shelfCatalog = {
     'tech': (
       shelfId: 'shelf_ai_tech',
@@ -258,7 +352,8 @@ class OfflineCuratorLlmClient implements LlmClient {
     final corpus = _normalizeForMatch(
       '${input.title} ${input.author ?? ''} ${input.excerpts.join(' ')}',
     );
-    final tokens = corpus.split(RegExp(r'\s+')).where((t) => t.length >= 3).toList();
+    final tokens =
+        corpus.split(RegExp(r'\s+')).where((t) => t.length >= 3).toList();
 
     final freq = <String, int>{};
     for (final t in tokens) {
@@ -305,7 +400,8 @@ class OfflineCuratorLlmClient implements LlmClient {
     }
 
     final firstSnippet = input.excerpts.isNotEmpty
-        ? CuratorPromptSanitizer.sanitizeText(input.excerpts.first, maxChars: 160)
+        ? CuratorPromptSanitizer.sanitizeText(input.excerpts.first,
+            maxChars: 160)
         : input.title;
 
     return BookCategorizationResult(
@@ -354,13 +450,17 @@ class OfflineCuratorLlmClient implements LlmClient {
           CuratorVoiceTone.concise =>
             'Sem resultados para "$q". Tente termos mais amplos.',
         },
-        suggestedFollowUps: const ['persistência local', 'conceitos principais'],
+        suggestedFollowUps: const [
+          'persistência local',
+          'conceitos principais'
+        ],
         appliedTone: request.voiceTone,
       );
     }
 
     final top = request.snippets.first;
-    final cleanBook = CuratorPromptSanitizer.sanitizeText(top.bookTitle, maxChars: 50);
+    final cleanBook =
+        CuratorPromptSanitizer.sanitizeText(top.bookTitle, maxChars: 50);
     final count = request.snippets.length;
 
     final message = switch (request.voiceTone) {
@@ -437,9 +537,10 @@ class GeminiLlmClient implements LlmClient {
       final jsonStart = raw.indexOf('{');
       final jsonEnd = raw.lastIndexOf('}');
       if (jsonStart >= 0 && jsonEnd > jsonStart) {
-        final decoded =
-            jsonDecode(raw.substring(jsonStart, jsonEnd + 1)) as Map<String, dynamic>;
-        final shelfName = (decoded['shelf'] as String?)?.trim() ?? 'Estudos Gerais';
+        final decoded = jsonDecode(raw.substring(jsonStart, jsonEnd + 1))
+            as Map<String, dynamic>;
+        final shelfName =
+            (decoded['shelf'] as String?)?.trim() ?? 'Estudos Gerais';
         final shelfId =
             'shelf_ai_${shelfName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_')}';
         final tags =
@@ -467,39 +568,76 @@ class GeminiLlmClient implements LlmClient {
 
   @override
   Future<CuratorReply> askCurator(CuratorPromptRequest request) async {
-    final payload = CuratorPromptSanitizer.buildCuratorPromptPayload(request);
+    final teaching = request.book != null;
     try {
-      final text = await _generateText(payload);
-      if (text.trim().isNotEmpty) {
+      final result = teaching
+          ? await _generate(
+              CuratorTeacherPrompt.userTurn(request),
+              system: CuratorTeacherPrompt.systemInstruction(request),
+              web: request.allowWeb,
+            )
+          : await _generate(
+              CuratorPromptSanitizer.buildCuratorPromptPayload(request),
+            );
+      if (result.text.trim().isNotEmpty) {
         return CuratorReply(
-          message: text.trim(),
+          message: result.text.trim(),
           suggestedFollowUps: const [],
           appliedTone: request.voiceTone,
+          sources: result.sources,
         );
       }
     } catch (_) {
-      // Fall back to deterministic offline RAG response.
+      // Fall back to deterministic offline RAG response, marked as such.
     }
-    return _fallback.askCurator(request);
+    final offline = await _fallback.askCurator(request);
+    return CuratorReply(
+      message: offline.message,
+      suggestedFollowUps: offline.suggestedFollowUps,
+      appliedTone: offline.appliedTone,
+      offline: true,
+    );
   }
 
-  Future<String> _generateText(String prompt) async {
+  Future<String> _generateText(String prompt) async =>
+      (await _generate(prompt)).text;
+
+  /// One call to Gemini. [system] sets the curator's role; [web] lets it
+  /// search the internet, returning the pages it drew on.
+  Future<({String text, List<CuratorSource> sources})> _generate(
+    String prompt, {
+    String? system,
+    bool web = false,
+  }) async {
     final client = HttpClient();
     try {
       final uri = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey',
+        'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
       );
       final req = await client.postUrl(uri);
       req.headers.contentType = ContentType.json;
+      // In a header, not the URL, so it never lands in logs.
+      req.headers.set('x-goog-api-key', apiKey);
       req.write(
         jsonEncode({
+          if (system != null)
+            'systemInstruction': {
+              'parts': [
+                {'text': system},
+              ],
+            },
           'contents': [
             {
+              'role': 'user',
               'parts': [
                 {'text': prompt},
               ],
             },
           ],
+          if (web)
+            'tools': [
+              {'google_search': <String, Object>{}},
+            ],
         }),
       );
       final resp = await req.close();
@@ -507,17 +645,41 @@ class GeminiLlmClient implements LlmClient {
       if (resp.statusCode < 200 || resp.statusCode >= 300) {
         throw HttpException('Gemini error ${resp.statusCode}');
       }
-      final decoded = jsonDecode(body) as Map<String, dynamic>;
-      final candidates = decoded['candidates'] as List?;
-      if (candidates == null || candidates.isEmpty) return '';
-      final content =
-          (candidates.first as Map<String, dynamic>)['content'] as Map<String, dynamic>;
-      final parts = content['parts'] as List;
-      return (parts.first as Map<String, dynamic>)['text'] as String? ?? '';
+      return parseGeminiResponse(jsonDecode(body) as Map<String, dynamic>);
     } finally {
       client.close();
     }
   }
+}
+
+/// Text and web sources of a Gemini `generateContent` response. With
+/// search on, the answer comes in several parts.
+({String text, List<CuratorSource> sources}) parseGeminiResponse(
+  Map<String, dynamic> decoded,
+) {
+  final candidates = decoded['candidates'] as List?;
+  if (candidates == null || candidates.isEmpty) {
+    return (text: '', sources: const <CuratorSource>[]);
+  }
+  final candidate = candidates.first as Map<String, dynamic>;
+  final content = candidate['content'] as Map<String, dynamic>?;
+  final parts = (content?['parts'] as List?) ?? const [];
+  final text = parts
+      .map((p) => (p as Map<String, dynamic>)['text'] as String? ?? '')
+      .join();
+  final chunks = ((candidate['groundingMetadata']
+          as Map<String, dynamic>?)?['groundingChunks'] as List?) ??
+      const [];
+  final seen = <String>{};
+  final sources = <CuratorSource>[
+    for (final chunk in chunks)
+      if ((chunk as Map<String, dynamic>)['web']
+          case final Map<String, dynamic> web)
+        if (web['uri'] case final String url)
+          if (seen.add(url))
+            CuratorSource(title: web['title'] as String? ?? url, url: url),
+  ];
+  return (text: text, sources: sources);
 }
 
 /// Optional OpenAI REST client applying [CuratorPromptSanitizer] before network calls.

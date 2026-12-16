@@ -132,11 +132,7 @@ void main() {
   test('Curator applies configured voice_tone and persists avatar config JSON',
       () async {
     const customConfig = CuratorAvatarConfig(
-      body: CuratorBodyStyle.clip,
-      eyes: CuratorEyeStyle.focused,
-      glasses: CuratorGlassesStyle.monocle,
-      hat: CuratorHatStyle.gradCap,
-      accentHex: '#2B5B84',
+      character: CuratorCharacter.bookseller,
     );
     await db.curatorDao.updateProfile(
       name: 'Clipe Sábio',
@@ -148,8 +144,14 @@ void main() {
     expect(loaded?.name, 'Clipe Sábio');
     expect(loaded?.voiceTone, 'socratic');
     final parsedConfig = CuratorAvatarConfig.fromJsonString(loaded!.avatarConfigJson);
-    expect(parsedConfig.body, CuratorBodyStyle.clip);
-    expect(parsedConfig.hat, CuratorHatStyle.gradCap);
+    expect(parsedConfig.character, CuratorCharacter.bookseller);
+    // Profiles saved with the old drawn avatar still load.
+    expect(
+      CuratorAvatarConfig.fromJsonString(
+        '{"body":"owl","glasses":"monocle","accent":"#2B5B84"}',
+      ),
+      const CuratorAvatarConfig(),
+    );
 
     const llm = OfflineCuratorLlmClient();
     final reply = await llm.askCurator(

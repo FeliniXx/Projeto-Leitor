@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:projeto_leitor/features/reader/domain/page_turn_mode.dart';
@@ -24,6 +26,16 @@ void main() {
         settings.copyWith(pageTurnMode: PageTurnMode.none).pageTurnMode,
         PageTurnMode.none,
       );
+    });
+
+    test('bookend choices per shelf survive the JSON round trip', () {
+      const settings = AppSettings(shelfBookends: {'s1': 'nook', 's2': 'arch'});
+      final decoded = AppSettings.fromJson(
+        jsonDecode(jsonEncode(settings.toJson())) as Map<String, dynamic>,
+      );
+      expect(decoded, settings);
+      expect(decoded.shelfBookends['s1'], 'nook');
+      expect(AppSettings.fromJson(const {}).shelfBookends, isEmpty);
     });
   });
 
@@ -59,7 +71,8 @@ void main() {
       );
     }
 
-    testWidgets('commits forward drag, cancels small drag, and handles backward drag',
+    testWidgets(
+        'commits forward drag, cancels small drag, and handles backward drag',
         (tester) async {
       var reportedSpread = 0;
 

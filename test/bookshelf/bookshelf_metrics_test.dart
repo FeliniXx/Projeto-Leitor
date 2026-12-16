@@ -7,16 +7,22 @@ import 'package:projeto_leitor/features/bookshelf/domain/bookshelf_metrics.dart'
 void main() {
   test('computes bounded spine thickness and contrasting text color', () {
     expect(BookshelfMetrics.spineThicknessForPages(0), equals(30.0));
-    expect(BookshelfMetrics.spineThicknessForPages(100), greaterThan(26.0));
-    expect(BookshelfMetrics.spineThicknessForPages(2000), equals(48.0));
+    expect(BookshelfMetrics.spineThicknessForPages(100), greaterThan(18.0));
+    expect(
+      BookshelfMetrics.spineThicknessForPages(800),
+      greaterThan(BookshelfMetrics.spineThicknessForPages(100) * 2.4),
+    );
+    expect(BookshelfMetrics.spineThicknessForPages(2000), equals(64.0));
 
     final darkInk = BookshelfMetrics.contrastingInkFor(const Color(0xFFF5E6C8));
-    final lightInk = BookshelfMetrics.contrastingInkFor(const Color(0xFF2B1E1A));
+    final lightInk =
+        BookshelfMetrics.contrastingInkFor(const Color(0xFF2B1E1A));
     expect(darkInk, equals(const Color(0xFF231B15)));
     expect(lightInk, equals(const Color(0xFFF7F1E6)));
   });
 
-  test('groups books by shelf, skips empty shelves, and preserves unassigned', () {
+  test('groups books by shelf, skips empty shelves, and preserves unassigned',
+      () {
     final shelves = [
       const Shelf(
         id: 's1',
@@ -165,6 +171,7 @@ void main() {
     expect(BookshelfMetrics.formatReadingTime(59), isNull);
     expect(BookshelfMetrics.formatReadingTime(25 * 60 + 30), '25 min');
     expect(BookshelfMetrics.formatReadingTime(4 * 3600), '4 h');
-    expect(BookshelfMetrics.formatReadingTime(4 * 3600 + 20 * 60), '4 h 20 min');
+    expect(
+        BookshelfMetrics.formatReadingTime(4 * 3600 + 20 * 60), '4 h 20 min');
   });
 }

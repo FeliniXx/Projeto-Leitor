@@ -19,6 +19,8 @@ import '../data/pdfrx_toc_loader.dart';
 import '../domain/page_turn_mode.dart';
 import '../domain/pdf_toc_extractor.dart';
 import '../domain/reader_pane_state.dart';
+import '../application/reader_voice_channel.dart';
+import 'widgets/reader_curator_sheet.dart';
 import 'widgets/page_curl_viewport.dart';
 import 'widgets/pdf_viewport_layer.dart';
 import 'widgets/reader_chrome.dart';
@@ -74,6 +76,10 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
   bool _showReadingGuide = false;
   ExtractedTocResult _tocResult = const ExtractedTocResult();
   bool _loadingToc = false;
+  PdfDocument? _document;
+  late final ReaderVoiceChannel _voice;
+  StreamSubscription<String>? _voiceSub;
+  bool _curatorOpen = false;
 
   @override
   void initState() {
@@ -100,6 +106,15 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
       ),
     );
     _zoomController.addListener(_onZoomChanged);
+
+    // "Ei, Curador, ..." while reading: the question is about this book.
+    _voice = ref.read(readerVoiceChannelProvider);
+    if (!widget.embedded) {
+      _voice.attach();
+      _voiceSub = _voice.questions.listen(
+        (question) => _openCurator(initialQuestion: question),
+      );
+    }
 
     if (!widget.embedded) {
       WidgetsBinding.instance.addObserver(this);
@@ -138,6 +153,8 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
   @override
   void dispose() {
     if (!widget.embedded) {
+      _voice.detach();
+      unawaited(_voiceSub?.cancel());
       _controller.removeListener(_syncSystemUi);
       WidgetsBinding.instance.removeObserver(this);
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
@@ -160,7 +177,8 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
     _controller.updateZoom(_zoomController.value.getMaxScaleOnAxis());
   }
 
-  Future<TextLineIndex> _lineIndexForPage(PdfDocument document, int pageNumber) {
+  Future<TextLineIndex> _lineIndexForPage(
+      PdfDocument document, int pageNumber) {
     if (!identical(_cachedDocument, document)) {
       _cachedDocument = document;
       _lineIndexCache.clear();
@@ -174,8 +192,9 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
 
         final pngBytes = await renderPdfPagePngForOcr(page);
         if (pngBytes == null || pngBytes.isEmpty) return index;
-        final ocrResult =
-            await ref.read(ocrTextRecognizerProvider).recognizePngBytes(pngBytes);
+        final ocrResult = await ref
+            .read(ocrTextRecognizerProvider)
+            .recognizePngBytes(pngBytes);
         if (ocrResult.isEmpty) return index;
         return ocrResult.toTextLineIndex(
           pageWidth: page.width,
@@ -414,6 +433,38 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
     );
   }
 
+  /// Text of [pageNumber], read from the PDF (or its OCR).
+  Future<String?> _pageText(int pageNumber) async {
+    final document = _document;
+    if (document == null) return null;
+    final index = await _lineIndexForPage(document, pageNumber);
+    final text = index.lines
+        .map((line) => line.fragments.map((f) => f.text).join(' '))
+        .join('\n')
+        .trim();
+    return text.isEmpty ? null : text;
+  }
+
+  void _openCurator({String? initialQuestion}) {
+    if (!mounted || _curatorOpen) return;
+    final page = _controller.currentPage;
+    _curatorOpen = true;
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => ReaderCuratorSheet(
+          bookId: widget.item.book.id,
+          bookTitle: widget.item.book.title,
+          author: widget.item.book.author,
+          pageNumber: page,
+          loadPageText: () => _pageText(page),
+          initialQuestion: initialQuestion,
+        ),
+      ).whenComplete(() => _curatorOpen = false),
+    );
+  }
+
   Future<void> _downloadMissingPdf({required bool bypassWifiOnly}) async {
     if (_downloadingPdf) return;
     setState(() {
@@ -422,10 +473,11 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
       _downloadMessage = null;
     });
     try {
-      final res = await ref.read(cloudPdfTransferServiceProvider).downloadBookPdf(
-            widget.item.book.id,
-            bypassWifiOnly: bypassWifiOnly,
-          );
+      final res =
+          await ref.read(cloudPdfTransferServiceProvider).downloadBookPdf(
+                widget.item.book.id,
+                bypassWifiOnly: bypassWifiOnly,
+              );
       if (!mounted) return;
       if (res.isSuccess && res.localPdfPath != null) {
         setState(() {
@@ -435,7 +487,8 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
         });
       } else {
         setState(() {
-          _waitingForWifi = res.outcome == CloudPdfTransferOutcome.waitingForWifi;
+          _waitingForWifi =
+              res.outcome == CloudPdfTransferOutcome.waitingForWifi;
           _downloadMessage = res.message;
         });
       }
@@ -471,7 +524,8 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
                 key: const ValueKey('btn-reader-download-pdf'),
                 onPressed: _downloadingPdf
                     ? null
-                    : () => unawaited(_downloadMissingPdf(bypassWifiOnly: false)),
+                    : () =>
+                        unawaited(_downloadMissingPdf(bypassWifiOnly: false)),
                 icon: _downloadingPdf
                     ? const SizedBox(
                         width: 16,
@@ -541,6 +595,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
                           pageTurnMode: pageTurnMode,
                         );
 
+                        _document = document;
                         return Stack(
                           children: [
                             PdfViewportLayer(
@@ -578,8 +633,8 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
                               ).load,
                               onJumpToPage: (page) =>
                                   _jumpToPage(page, isDoublePage: isDoublePage),
-                              onStepSpread: (delta) =>
-                                  _stepSpread(delta, isDoublePage: isDoublePage),
+                              onStepSpread: (delta) => _stepSpread(delta,
+                                  isDoublePage: isDoublePage),
                               onPopJumpBack: () {
                                 final target = _controller.popJumpBack();
                                 if (target != null) {
@@ -592,6 +647,7 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen>
                                 pageNumber: _controller.currentPage,
                                 isDoublePage: isDoublePage,
                               ),
+                              onAskCurator: _openCurator,
                               onOpenToc: () =>
                                   unawaited(_openToc(document, isDoublePage)),
                               onResetZoom: () {

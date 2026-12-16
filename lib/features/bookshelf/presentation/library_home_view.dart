@@ -9,6 +9,7 @@ import '../../../core/database/daos/books_dao.dart';
 import '../../curator_search/domain/curator_avatar_config.dart';
 import '../../curator_search/domain/wake_word_engine.dart';
 import '../../curator_search/presentation/curator_assistant_sheet.dart';
+import '../../reader/application/reader_voice_channel.dart';
 import '../../settings/presentation/settings_screen.dart';
 import '../domain/library_filter_state.dart';
 import 'library_entrance_screen.dart';
@@ -19,6 +20,7 @@ import 'widgets/library_filter_sheet.dart';
 import 'widgets/reception_scene_view.dart';
 import 'widgets/scene_zoom_page.dart';
 import 'widgets/shelf_dialogs.dart';
+import 'widgets/shelf_menu_sheet.dart';
 
 /// Spatial Home environment combining:
 /// 1. Optional lightweight (<1.5s) door-opening entrance with instant tap skip.
@@ -125,7 +127,15 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
   }
 
   void _handleWakeDetection(WakeWordDetection detection) {
-    if (!mounted || _assistantOpen) return;
+    if (!mounted) return;
+    // While a book is open, the question is about the book: the reader
+    // answers it over the page.
+    final reader = ref.read(readerVoiceChannelProvider);
+    if (reader.hasReader) {
+      reader.ask(detection.trailingCommand);
+      return;
+    }
+    if (_assistantOpen) return;
     _openCuratorAssistant(
       initialCommand:
           detection.trailingCommand.isEmpty ? null : detection.trailingCommand,
@@ -183,6 +193,38 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
       initialName: shelf.name,
     );
     if (name != null) await dao.renameShelf(shelf.id, name);
+  }
+
+  /// Long-press on a shelf of the hall: rename it or change its bookends.
+  void _openShelfMenu(Shelf shelf) {
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        builder: (sheetContext) => Consumer(
+          builder: (context, ref, _) {
+            final settings = ref.watch(appSettingsProvider);
+            return ShelfMenuSheet(
+              shelfName: shelf.name,
+              bookend: BookendStyle.resolve(shelf.id, settings.shelfBookends),
+              onRename: () {
+                Navigator.of(sheetContext).pop();
+                unawaited(_renameShelf(shelf));
+              },
+              onBookend: (style) => unawaited(
+                ref.read(appSettingsProvider.notifier).updateSettings(
+                      settings.copyWith(
+                        shelfBookends: {
+                          ...settings.shelfBookends,
+                          shelf.id: style.name,
+                        },
+                      ),
+                    ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 
   void _openBookActions(BookWithProgress item) {
@@ -345,12 +387,12 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
                     state: sceneState,
                     character: avatarConfig.character,
                     slots: ReceptionScene.placeShelves(shelfGroups),
-                    readingCount: inProgressBooks.length,
-                    playIntro: !showEntrance,
+                    readingBooks: inProgressBooks,
                     isImporting: widget.isImporting,
                     onImport: widget.onImportPdf,
                     onTapCharacter: () => _openCuratorAssistant(),
-                    onRenameShelf: (shelf) => unawaited(_renameShelf(shelf)),
+                    onRenameShelf: _openShelfMenu,
+                    shelfBookends: settings.shelfBookends,
                     onOpenShelf: (slot, artRect, focus) => unawaited(
                       openSceneZoom(
                         context,
@@ -383,27 +425,8 @@ class _LibraryHomeViewState extends ConsumerState<LibraryHomeView>
                             unawaited(_renameShelf(shelf)),
                       ),
                     ),
-                    onOpenDesk: (artRect, focus) => unawaited(
-                      openSceneZoom(
-                        context,
-                        artAsset: sceneArt,
-                        artRect: artRect,
-                        focus: focus,
-                        title: 'Lendo agora',
-                        sections: (ref) => [
-                          SceneZoomSection(
-                            books: ref
-                                    .watch(inProgressBooksProvider)
-                                    .asData
-                                    ?.value ??
-                                inProgressBooks,
-                          ),
-                        ],
-                        startRevealed: true,
-                        onOpenBook: widget.onOpenBook,
-                        onBookActions: _openBookActions,
-                      ),
-                    ),
+                    onOpenBook: widget.onOpenBook,
+                    onBookActions: _openBookActions,
                   ),
                   if (hasActiveFilter)
                     Positioned(

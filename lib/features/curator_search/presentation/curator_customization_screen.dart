@@ -10,7 +10,7 @@ import '../../bookshelf/presentation/library_entrance_screen.dart';
 import '../domain/curator_avatar_config.dart';
 import 'widgets/curator_avatar_widget.dart';
 
-/// Physiognomy and voice-tone customization screen for the Curator assistant.
+/// Character, name and voice-tone customization screen for the Curator.
 class CuratorCustomizationScreen extends ConsumerStatefulWidget {
   const CuratorCustomizationScreen({super.key});
 
@@ -151,65 +151,6 @@ class _CuratorCustomizationScreenState
             onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 20),
-          _ChipSection<CuratorBodyStyle>(
-            title: 'Fisionomia / Corpo',
-            values: CuratorBodyStyle.values,
-            selected: _config.body,
-            labelOf: (v) => v.label,
-            onSelect: (v) => setState(() => _config = _config.copyWith(body: v)),
-          ),
-          _ChipSection<CuratorEyeStyle>(
-            title: 'Olhos',
-            values: CuratorEyeStyle.values,
-            selected: _config.eyes,
-            labelOf: (v) => v.label,
-            onSelect: (v) => setState(() => _config = _config.copyWith(eyes: v)),
-          ),
-          _ChipSection<CuratorGlassesStyle>(
-            title: 'Óculos',
-            values: CuratorGlassesStyle.values,
-            selected: _config.glasses,
-            labelOf: (v) => v.label,
-            onSelect: (v) =>
-                setState(() => _config = _config.copyWith(glasses: v)),
-          ),
-          _ChipSection<CuratorHatStyle>(
-            title: 'Acessório / Chapéu',
-            values: CuratorHatStyle.values,
-            selected: _config.hat,
-            labelOf: (v) => v.label,
-            onSelect: (v) => setState(() => _config = _config.copyWith(hat: v)),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Cor de destaque',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 10,
-            children: [
-              for (final hex in const [
-                '#9E7852',
-                '#9B2C2C',
-                '#2B5B84',
-                '#2F5249',
-                '#7C4D1E',
-                '#5B3A70',
-              ])
-                ChoiceChip(
-                  label: Text(hex),
-                  avatar: CircleAvatar(
-                    backgroundColor:
-                        CuratorAvatarConfig(accentHex: hex).accentColor,
-                  ),
-                  selected: _config.accentHex == hex,
-                  onSelected: (_) =>
-                      setState(() => _config = _config.copyWith(accentHex: hex)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 20),
           Text(
             'Tom de voz nas respostas',
             style: Theme.of(context).textTheme.titleSmall,
@@ -230,48 +171,6 @@ class _CuratorCustomizationScreenState
                   ),
               ],
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ChipSection<T> extends StatelessWidget {
-  const _ChipSection({
-    required this.title,
-    required this.values,
-    required this.selected,
-    required this.labelOf,
-    required this.onSelect,
-  });
-
-  final String title;
-  final List<T> values;
-  final T selected;
-  final String Function(T) labelOf;
-  final ValueChanged<T> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final item in values)
-                ChoiceChip(
-                  label: Text(labelOf(item)),
-                  selected: item == selected,
-                  onSelected: (_) => onSelect(item),
-                ),
-            ],
           ),
         ],
       ),

@@ -244,7 +244,7 @@ class _CuratorSearchScreenState extends ConsumerState<CuratorSearchScreen> {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: avatarConfig.accentColor
+                                  color: Theme.of(context).colorScheme.primary
                                       .withValues(alpha: 0.14),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
@@ -254,7 +254,7 @@ class _CuratorSearchScreenState extends ConsumerState<CuratorSearchScreen> {
                                       .textTheme
                                       .labelSmall
                                       ?.copyWith(
-                                        color: avatarConfig.accentColor,
+                                        color: Theme.of(context).colorScheme.primary,
                                         fontWeight: FontWeight.w600,
                                       ),
                                 ),

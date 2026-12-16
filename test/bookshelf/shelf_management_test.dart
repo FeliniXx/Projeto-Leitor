@@ -9,7 +9,6 @@ import 'package:projeto_leitor/core/database/daos/books_dao.dart';
 import 'package:projeto_leitor/core/database/daos/curator_dao.dart';
 import 'package:projeto_leitor/core/database/tables/tables.dart';
 import 'package:projeto_leitor/features/bookshelf/domain/bookshelf_metrics.dart';
-import 'package:projeto_leitor/features/bookshelf/presentation/reading_desk_view.dart';
 import 'package:projeto_leitor/features/bookshelf/presentation/widgets/book_actions_sheet.dart';
 import 'package:projeto_leitor/features/bookshelf/presentation/widgets/book_block_card.dart';
 import 'package:projeto_leitor/features/bookshelf/presentation/widgets/shelf_dialogs.dart';
@@ -181,8 +180,7 @@ void main() {
     await tester.runAsync(db.close);
   });
 
-  testWidgets('shelf name renames and desk cards open the book menu',
-      (tester) async {
+  testWidgets('shelf name renames the shelf', (tester) async {
     const shelf = Shelf(
       id: 's',
       name: 'Antiga',
@@ -208,7 +206,6 @@ void main() {
       progress: null,
     );
     String? renamed;
-    BookWithProgress? actedOn;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -228,13 +225,6 @@ void main() {
                   },
                 ),
               ),
-              ReadingDeskView(
-                inProgressBooks: const [item],
-                animatePresentation: false,
-                onResumeBook: (_) {},
-                onActivateCurator: () {},
-                onBookActions: (book) => actedOn = book,
-              ),
             ],
           ),
         ),
@@ -249,12 +239,5 @@ void main() {
     await tester.tap(find.text('Salvar'));
     await tester.pump(const Duration(milliseconds: 500));
     expect(renamed, 'Renovada');
-
-    await tester.pump(const Duration(milliseconds: 500));
-    final actions = find.byKey(const ValueKey('desk-actions-x'));
-    await tester.ensureVisible(actions);
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(actions);
-    expect(actedOn, item);
   });
 }

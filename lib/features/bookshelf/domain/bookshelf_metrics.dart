@@ -22,8 +22,9 @@ class BookshelfMetrics {
   /// Maps page count to a realistic spine thickness in logical pixels.
   static double spineThicknessForPages(int pageCount) {
     if (pageCount <= 0) return 30.0;
-    final scaled = 26.0 + (pageCount / 600.0) * 22.0;
-    return scaled.clamp(26.0, 48.0);
+    // Thick books must read as thick: about 2.5× from 100 to 800 pages.
+    final scaled = 16.0 + pageCount * 0.055;
+    return scaled.clamp(18.0, 64.0);
   }
 
   /// Gives adjacent spines slight organic height variation like real volumes.

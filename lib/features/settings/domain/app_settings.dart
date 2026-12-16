@@ -23,6 +23,7 @@ class AppSettings {
     this.readerGuideLastSeenAtMs,
     this.lastReaderOpenedAtMs,
     this.pageTurnMode = PageTurnMode.curl,
+    this.shelfBookends = const {},
   });
 
   final bool enableEntranceAnimation;
@@ -36,6 +37,10 @@ class AppSettings {
   final int? readerGuideLastSeenAtMs;
   final int? lastReaderOpenedAtMs;
   final PageTurnMode pageTurnMode;
+
+  /// Bookend style the reader chose for each shelf, by shelf id. Shelves
+  /// missing here keep the one picked for them.
+  final Map<String, String> shelfBookends;
 
   bool shouldShowReaderGuide(DateTime now) {
     if (readerGuideLastSeenAtMs == null) return true;
@@ -68,6 +73,7 @@ class AppSettings {
     int? lastReaderOpenedAtMs,
     bool clearLastReaderOpened = false,
     PageTurnMode? pageTurnMode,
+    Map<String, String>? shelfBookends,
   }) {
     return AppSettings(
       enableEntranceAnimation:
@@ -87,6 +93,7 @@ class AppSettings {
           ? null
           : (lastReaderOpenedAtMs ?? this.lastReaderOpenedAtMs),
       pageTurnMode: pageTurnMode ?? this.pageTurnMode,
+      shelfBookends: shelfBookends ?? this.shelfBookends,
     );
   }
 
@@ -103,14 +110,14 @@ class AppSettings {
         'readerGuideLastSeenAtMs': readerGuideLastSeenAtMs,
         'lastReaderOpenedAtMs': lastReaderOpenedAtMs,
         'pageTurnMode': pageTurnMode.storageValue,
+        'shelfBookends': shelfBookends,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
     final rawTts = (json['maxTtsCacheMb'] as num?)?.toInt() ?? 300;
     final rawPdf = (json['maxPdfVaultMb'] as num?)?.toInt() ?? 2048;
     return AppSettings(
-      enableEntranceAnimation:
-          json['enableEntranceAnimation'] as bool? ?? true,
+      enableEntranceAnimation: json['enableEntranceAnimation'] as bool? ?? true,
       enableWakeWord: json['enableWakeWord'] as bool? ?? false,
       curatorSpokenGreeting: json['curatorSpokenGreeting'] as bool? ?? true,
       stylusOnlyAnnotation: json['stylusOnlyAnnotation'] as bool? ?? true,
@@ -122,6 +129,11 @@ class AppSettings {
           (json['readerGuideLastSeenAtMs'] as num?)?.toInt(),
       lastReaderOpenedAtMs: (json['lastReaderOpenedAtMs'] as num?)?.toInt(),
       pageTurnMode: PageTurnMode.fromStorage(json['pageTurnMode'] as String?),
+      shelfBookends: {
+        if (json['shelfBookends'] case final Map<String, dynamic> ends)
+          for (final MapEntry(:key, :value) in ends.entries)
+            if (value is String) key: value,
+      },
     );
   }
 
@@ -139,7 +151,10 @@ class AppSettings {
         other.autoSyncOnWifiOnly == autoSyncOnWifiOnly &&
         other.readerGuideLastSeenAtMs == readerGuideLastSeenAtMs &&
         other.lastReaderOpenedAtMs == lastReaderOpenedAtMs &&
-        other.pageTurnMode == pageTurnMode;
+        other.pageTurnMode == pageTurnMode &&
+        other.shelfBookends.length == shelfBookends.length &&
+        shelfBookends.entries
+            .every((e) => other.shelfBookends[e.key] == e.value);
   }
 
   @override
@@ -155,6 +170,9 @@ class AppSettings {
         readerGuideLastSeenAtMs,
         lastReaderOpenedAtMs,
         pageTurnMode,
+        Object.hashAllUnordered(
+          shelfBookends.entries.map((e) => Object.hash(e.key, e.value)),
+        ),
       );
 }
 

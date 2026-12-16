@@ -32,6 +32,7 @@ class ReaderChrome extends ConsumerWidget {
     required this.onResetZoom,
     this.onPopJumpBack,
     this.onOpenWordLookup,
+    this.onAskCurator,
     this.onSelectPageTurnMode,
     this.onShowReadingGuide,
     this.onClose,
@@ -47,6 +48,9 @@ class ReaderChrome extends ConsumerWidget {
   final VoidCallback onResetZoom;
   final VoidCallback? onPopJumpBack;
   final VoidCallback? onOpenWordLookup;
+
+  /// Asks the curator about the page, as a teacher of the book's subject.
+  final VoidCallback? onAskCurator;
   final ValueChanged<PageTurnMode>? onSelectPageTurnMode;
   final VoidCallback? onShowReadingGuide;
   final VoidCallback? onClose;
@@ -54,8 +58,7 @@ class ReaderChrome extends ConsumerWidget {
   Future<void> _toggleBookmark(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final dao = ref.read(bookmarksDaoProvider);
-    final removed =
-        await controller.toggleBookmark(isDoublePage: isDoublePage);
+    final removed = await controller.toggleBookmark(isDoublePage: isDoublePage);
     if (removed.isEmpty) return;
     messenger
       ?..hideCurrentSnackBar()
@@ -165,7 +168,9 @@ class ReaderChrome extends ConsumerWidget {
                 onOpenToc: onOpenToc,
                 onResetZoom: onResetZoom,
                 onOpenWordLookup: onOpenWordLookup,
-                onSelectPageTurnMode: onSelectPageTurnMode ?? controller.setPageTurnMode,
+                onAskCurator: onAskCurator,
+                onSelectPageTurnMode:
+                    onSelectPageTurnMode ?? controller.setPageTurnMode,
                 onShowReadingGuide: onShowReadingGuide,
                 onClose: onClose,
               ),
@@ -452,6 +457,7 @@ class _TopReaderBar extends StatelessWidget {
     required this.onOpenToc,
     required this.onResetZoom,
     this.onOpenWordLookup,
+    this.onAskCurator,
     this.onShowReadingGuide,
     this.onClose,
   });
@@ -478,6 +484,9 @@ class _TopReaderBar extends StatelessWidget {
   final VoidCallback onOpenToc;
   final VoidCallback onResetZoom;
   final VoidCallback? onOpenWordLookup;
+
+  /// Asks the curator about the page, as a teacher of the book's subject.
+  final VoidCallback? onAskCurator;
   final VoidCallback? onShowReadingGuide;
   final VoidCallback? onClose;
 
@@ -515,8 +524,9 @@ class _TopReaderBar extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    tooltip:
-                        isTtsOpen ? 'Fechar narração' : 'Ouvir em voz alta (TTS)',
+                    tooltip: isTtsOpen
+                        ? 'Fechar narração'
+                        : 'Ouvir em voz alta (TTS)',
                     onPressed: onToggleTts,
                     icon: Icon(
                       isTtsOpen ? Icons.headphones : Icons.headphones_outlined,
@@ -531,8 +541,9 @@ class _TopReaderBar extends StatelessWidget {
                     onPressed: onOpenFocus,
                     icon: Icon(
                       isFocusActive ? Icons.timer : Icons.timer_outlined,
-                      color:
-                          isFocusActive ? AppPalettes.ribbonRed : foregroundColor,
+                      color: isFocusActive
+                          ? AppPalettes.ribbonRed
+                          : foregroundColor,
                     ),
                   ),
                   IconButton(
@@ -551,7 +562,18 @@ class _TopReaderBar extends StatelessWidget {
                     IconButton(
                       tooltip: 'Dicionário & Perguntar ao Curador',
                       onPressed: onOpenWordLookup,
-                      icon: Icon(Icons.menu_book_outlined, color: foregroundColor),
+                      icon: Icon(Icons.menu_book_outlined,
+                          color: foregroundColor),
+                    ),
+                  if (onAskCurator != null)
+                    IconButton(
+                      key: const ValueKey('reader-ask-curator'),
+                      tooltip: 'Perguntar ao curador sobre esta página',
+                      onPressed: onAskCurator,
+                      icon: Icon(
+                        Icons.record_voice_over_outlined,
+                        color: foregroundColor,
+                      ),
                     ),
                   IconButton(
                     tooltip: 'Sumário, marcadores, anotações e busca',

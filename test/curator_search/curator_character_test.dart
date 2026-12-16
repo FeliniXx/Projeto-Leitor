@@ -19,14 +19,23 @@ void main() {
   });
 
   test('the chosen character survives saving and old profiles default', () {
-    const config = CuratorAvatarConfig(character: CuratorCharacter.librarian);
+    const config = CuratorAvatarConfig(character: CuratorCharacter.bookseller);
     expect(
       CuratorAvatarConfig.fromJsonString(config.toJsonString()).character,
-      CuratorCharacter.librarian,
+      CuratorCharacter.bookseller,
     );
     expect(
       CuratorAvatarConfig.fromJsonString('{"body":"owl"}').character,
-      CuratorCharacter.professor,
+      CuratorCharacter.librarian,
+    );
+    // The Professor was retired: whoever had chosen him meets the librarian.
+    expect(
+      CuratorAvatarConfig.fromJsonString('{"character":"professor"}').character,
+      CuratorCharacter.librarian,
+    );
+    expect(
+      CuratorCharacter.values.map((c) => c.storageValue),
+      isNot(contains('professor')),
     );
   });
 }

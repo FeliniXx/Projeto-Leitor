@@ -4,9 +4,12 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../app/di/settings_providers.dart';
 import '../../../../core/database/app_database.dart';
 import '../../../../core/database/daos/books_dao.dart';
 import '../../domain/bookshelf_metrics.dart';
+import '../../domain/reception_scene.dart';
+import 'bookend_art.dart';
 import 'revealing_book.dart';
 
 /// One row of books in a [SceneZoomPage].
@@ -337,9 +340,33 @@ class _BookRow extends StatelessWidget {
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              itemCount: section.books.length,
+              // A bookend at each end of the row.
+              itemCount: section.books.length + 2,
               separatorBuilder: (context, index) => const SizedBox(width: 6),
-              itemBuilder: (context, index) {
+              itemBuilder: (context, slot) {
+                if (slot == 0 || slot == section.books.length + 1) {
+                  final endHeight = bookHeight * 0.8;
+                  return Align(
+                    alignment: Alignment.bottomCenter,
+                    child: SizedBox(
+                      key: ValueKey(
+                        slot == 0 ? 'zoom-bookend-left' : 'zoom-bookend-right',
+                      ),
+                      width: endHeight * 0.55,
+                      height: endHeight,
+                      child: Consumer(
+                        builder: (context, ref, _) => BookendArt(
+                          style: BookendStyle.resolve(
+                            section.shelf?.id ?? section.title ?? '',
+                            ref.watch(appSettingsProvider).shelfBookends,
+                          ),
+                          booksOnRight: slot == 0,
+                        ),
+                      ),
+                    ),
+                  );
+                }
+                final index = slot - 1;
                 final item = section.books[index];
                 // Books differ a little in height, like on a real shelf.
                 final height = bookHeight *
@@ -373,16 +400,30 @@ class _BookRow extends StatelessWidget {
               },
             ),
           ),
-          // The shelf board the books stand on.
+          // The shelf board the books stand on, as thick as the painted
+          // ones: a light top surface and the front edge below it.
           Container(
-            height: 10,
-            margin: const EdgeInsets.symmetric(horizontal: 12),
+            height: bookHeight * 0.13 + 6,
+            margin: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
-              color: const Color(0xFF5A3B22),
               borderRadius: BorderRadius.circular(2),
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFFA9774A),
+                  Color(0xFF8A5C35),
+                  Color(0xFF6E4628),
+                  Color(0xFF4E301B),
+                ],
+                stops: [0, 0.22, 0.24, 1],
+              ),
               boxShadow: const [
                 BoxShadow(
-                    color: Colors.black54, blurRadius: 6, offset: Offset(0, 3)),
+                  color: Colors.black54,
+                  blurRadius: 8,
+                  offset: Offset(0, 4),
+                ),
               ],
             ),
           ),
